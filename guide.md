@@ -45,7 +45,7 @@ sheet Benchmark
 | Parquet, medium | 236      | 20800000 | 12.8 | 10.8 | *      | *          |
 | Parquet, large  | 610      | 23900000 | 45.6 | 37   | *      | *          |
 
-Change := (Warm/Cold-1).Percent
+Change := (Warm/Cold-1).Percent()
 Beats_50ms := Cold <= Target
 ```
 - A sheet is a Markdown table, so it reads as a table on GitHub too.
@@ -85,11 +85,11 @@ Running := Revenue.cumsum()
 Odd := 1, 3 ... Inf                    // a sequence, from its seeds
 ```
 
-- Arithmetic between types gives the wider one, along `Integer` → `Decimal` → `Float` → `Scientific` → `Complex`. Exact numbers stay exact until a `Float` joins them.
+- Arithmetic between types follows a fixed join table (`Integer` with `Decimal` gives a `Decimal`, anything with a `Float` gives a `Float`, and so on). Exact numbers stay exact until a `Float` joins them. A typed column is strict, use: `.Decimal()`, `.Percent()` and the like to convert.
 - `x // y` is `x`, or `y` where `x` is empty. Comparisons chain: `0 < x <= 10`.
 - **Conditionals.** A comparison, `==  !=  <  >  <=  >=` or `in`, gives `true` or `false`, and `and`, `or`, `xor` and `not` join them: `Beats_50ms := Cold <= Target`, `Ok := Margin > 10% and Cost < Budget`. A condition also picks rows, `Sales[; Revenue > 100]`.
 - **`if … then … else`** is an expression of its own, so it can sit anywhere a value can, and it nests: `Label := if Margin > 20% then 'good' else if Margin > 5% then 'ok' else 'thin'`.
-- `f(x, y)`, `x.f(y)` and `x |> f(y)` are the same call. A type name converts: `Integer(x)`, `x.Integer`.
+- `f(x, y)`, `x.f(y)` and `x |> f(y)` are the same call. A type name converts: `Integer(x)`, `x.Integer()`.
 
 The `pipe` operator `|>` is great for queries - see [Sort, Filter &amp; Query](#sort-filter-query) to learn more.
 
@@ -179,7 +179,7 @@ A **sequence** fills a computed column from the terms you give, `terms ... limit
 <details class="sec" id="s4" markdown="1">
 <summary><h2 id="types">Types</h2></summary>
 
-Omasheet keeps numbers exact for as long as it can, so a column of prices adds to the penny and `0.1 + 0.2` is exactly `0.3`:
+Omasheet keeps numbers exact for as long as it can, so a column of prices adds to the penny and `0.1 + 0.2` is exactly `0.3`. Each type has its own literal form, and the form shows the type: `1` is an `Integer`, `1/1` a `Fraction`, `1.0` a `Decimal`, `1e0` a `Float`, `1.0(00)e0` a `Scientific` and `1+0i` a `Complex`.
 
 ```text
 > 0.1 + 0.2 == 0.3
@@ -188,18 +188,18 @@ true
 1/2
 ```
 
-A column with no `Name : Type` line infers its type from its cells. Declare one with the `Set type...` column control, and every value in the column is read as that type. Columns with declared types reject incompatible data. Only `Integer` and `Fraction` keep every value exactly. A `Decimal` column holds its values to a fixed number of places (up to 38 decimals), so a `1/7` written into one is rounded to them, and a `Float` trades exactness for range. What is shown can be shorter still: a `Decimal`, a `Float` and a `Percent` are cut for display, `0.143·` or `41.67%`, with a `·` after a figure that has more digits. Point at the cell for the full value, or use `--exact` on the command line. If a value must not be rounded, declare the column `Fraction`.
+An undeclared column infers its type from its cells, so one column can mix types. Declare one with the `Set type...` column control and the column is strict: a cell, an imported value or a formula result must be of that type, and nothing is converted for you. `1` is not a `Decimal`, which is written `1.0`, and a formula that gives another type needs the conversion written, `(Profit / Revenue).Percent()`. A `Decimal` holds 18 places (38 digits in all). Use `Fraction` to hold values like `1/7` exactly. A `Float` trades exactness for range. With no format a number is shown in full, in its literal form, so what you see is what is held. Only a column format such as `general` or `.2f` shortens it, with a `·` after a figure that has more digits. See the [laws of type display](numeric-display-laws.md).
 
 | Type | Written |
 |---|---|
 | `Integer`, `Hex`, `Octal`, `Binary` | `42`, `0xff`, `0o17`, `0b101` |
-| `Decimal` | `19.99`: exact, to the places the column keeps |
-| `Fraction` | `1/7`, `2 3/4`: the exact rational, never rounded |
-| `Percent` | `20%`: exact, shown as a percentage |
-| `Float` | `1.5e3`, `Inf`, `NaN` |
-| `Scientific` | `10.5(3)`, `10 ± 0.3`: a value with its uncertainty |
+| `Decimal` | `19.99`, `1.0`: always with a point, exact to 18 places |
+| `Fraction` | `1/7`, `2 3/4`, `2/1`: the exact rational, never rounded |
+| `Percent` | `20%`: exact, shown as a percentage to two places |
+| `Float` | `1.5e3`, `1e0`, `Inf`, `NaN`: always with an exponent |
+| `Scientific` | `10.5(3)`, `1.0(00)e0`, `10 ± 0.3`: a value with its uncertainty |
 | `Quantity` | `5kg`, `9.81m.s^-2`, `20°C`: a number with a unit (see Units) |
-| `Complex` | `3+4i` |
+| `Complex` | `3+4i`, `5e0+5e0i`: two `Float` parts |
 | `String`, `Boolean` | `hi`, `true` |
 | `Date`, `Time`, `Datetime`, `Duration` | `2025-01-31`, `09:30`, `2025-01-31T09:30`, `PT1H30M` |
 | `Url`, `Email`, `Uuid` | `https://example.com`, `name@example.com`, `7b4e2c10-…` |
@@ -239,7 +239,7 @@ Other
    Currency
 ```
 
-An indented type is a narrower kind of the one above it. Type a number of places, such as `Decimal(10)`, and the box offers `Decimal[10]`.
+An indented type is a narrower kind of the one above it. **Set type_** writes the `Name : Type` line and leaves the cells as they are, so a cell that does not fit is an error to put right.
 
 A quantity is just `Quantity` here. Its kind, such as `Mass` or `Duration`, comes from **Set unit…**.
 
@@ -883,7 +883,7 @@ Qi      quebi   2^100   1.268e30
 
  For data cells, the literal originally entered defines the type. Values are stored exactly and formats never affect this. The underlying value is shown in the bottom bar when you hover over any cell that hides precision for ease of display.
  
- By default, the app displays numbers in an adaptive way, **whatever their type**. A smallish number shows as a few digits, such as `10` or `0.01`. A very large or very small number shows in exponential format, such as `1e+30` or `1e-16`, rather than as a long run of zeros. A `Decimal` is shown rounded to three places, with a trailing `·` where it stores more digits.  A `Percent` is shown rounded to two places, with no `·`. Set a column format to override these defaults.
+ With no format, a number is shown in full, in the literal form of its type: `1234567`, `1/3`, `0.3333`, `1.5e0`. Set a column format to change this. The `general` format is the relaxed display: it rounds to three places and marks a cut with a trailing `·`, shows e notation below `1e-9` and from `1e10` up (`1e+30`), and groups a whole part from 10,000 by your locale. A `Float` is first rounded to 15 places to hide arithmetic noise, so `sin(pi)` shows `0·`.
 
 A format says how a column's cells are shown, without changing them. It goes in the column's declaration, after the type and its unit, behind a `;`. The Benchmark sheet above is declared like this:
 
@@ -894,15 +894,16 @@ Change     : Percent
 Beats_50ms : Boolean[✓✗]             // ✓ or ✗
 ```
 
-A `Decimal` shows differently depending on how it is declared. A bare `Decimal` holds ten places and shows at most three, with a `·` after a figure that has more digits. `Decimal[2]` holds two places and shows exactly two, so `1.5` reads `1.50`. A format overrides both:
+A `Decimal` shows every place it holds, and a format sets what is shown:
 
 ```omx
-A : Decimal                  // 12345.6789 shows as 12345.679·
-B : Decimal[2]               // 1.5 shows as 1.50
-C : Decimal[4; .1f]          // 0.1234 shows as 0.1
+A : Decimal                  // 12345.6789 shows as 12345.6789
+B : Decimal[.2f]             // 1.5 shows as 1.50
+C : Decimal[general]         // 12345.6789 shows as 12,345.679·
+D : [general]                // an undeclared column takes only general
 ```
 
-The padding is display only: the value held is still `1.5`, and `--exact` on the command line shows every place held. A formula column with no declared type does not take its inputs' places, so declare it, `G : Decimal[2]`, to get two.
+The format is display only: the value held is still `1.5`, and the bottom bar and `--exact` on the command line show the whole value. A formula column with no declared type takes the type of its formula.
 
 Money takes a currency and a format, and conversions use rates you can date-stamp:
 
@@ -920,6 +921,7 @@ For a column of numbers, dates, times or quantities. It shows the cells in a for
 |---|---|---|
 | `Decimal` | `'.2f` | `1,234.50` |
 | `Float` | `.3g` | `3.14` |
+| `Decimal` | `general` | `0.333·` |
 | `Scientific` | `±.3e-3` | `10.5 ± 0.3` |
 | `Date` | `%d %b %Y` | `31 Jan 2025` |
 | `Boolean` | `✓✗` | `✓` |

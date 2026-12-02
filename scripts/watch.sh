@@ -6,7 +6,7 @@ set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 export OMASHEET_REPO=${OMASHEET_REPO:-../omasheet}
-WATCH=(guide.md getting-started.md index.html positioning.md _layouts _includes _pages _data assets/css "$OMASHEET_REPO/docs")
+WATCH=(guide.md getting-started.md index.html positioning.md _layouts _includes _pages _posts _data assets/css "$OMASHEET_REPO/docs")
 
 stamp() { find "${WATCH[@]}" -type f -exec stat -f '%m' {} + 2>/dev/null | sort -n | tail -1; }
 
