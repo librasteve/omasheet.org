@@ -188,7 +188,7 @@ true
 1/2
 ```
 
-An undeclared column infers its type from its cells, so one column can mix types. Declare one with the `Set type...` column control and the column is strict: a cell, an imported value or a formula result must be of that type, and nothing is converted for you. `1` is not a `Decimal`, which is written `1.0`, and a formula that gives another type needs the conversion written, `(Profit / Revenue).Percent()`. A `Decimal` holds 18 places (38 digits in all). Use `Fraction` to hold values like `1/7` exactly. A `Float` trades exactness for range. With no format a number is shown in full, in its literal form, so what you see is what is held. Only a column format such as `general` or `.2f` shortens it, with a `·` after a figure that has more digits. See the [laws of type display](numeric-display-laws.md).
+An undeclared column infers its type from its cells, so one column can mix types. Declare one with the `Set type...` column control and the column is strict: a cell, an imported value or a formula result must be of that type, and nothing is converted for you. `1` is not a `Decimal`, which is written `1.0`, and a formula that gives another type needs the conversion written, `(Profit / Revenue).Percent()`. A `Decimal` holds 18 places (38 digits in all). Use `Fraction` to hold values like `1/7` exactly. A `Float` trades exactness for range. With no format a number is shown in full, in its literal form, so what you see is what is held. Only a column format such as `general` or `.2f` shortens it, with a `·` after a figure that has more digits. See the [laws of type](/type-laws/).
 
 | Type | Written |
 |---|---|
