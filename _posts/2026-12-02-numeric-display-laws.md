@@ -1,5 +1,5 @@
 ---
-title: "The Laws of Type"
+title: "The 4 Laws of Numerics"
 date: 2026-12-02T12:00:00
 excerpt: "How Omasheet shows a number: every type has a literal form, nothing is lost, the full value is shown, and typed columns are strict."
 header:
