@@ -1,0 +1,7 @@
+A short screen recording of Omasheet's Color type on Omarchy: pick a color from the screen with the eyedropper, load the desktop theme in use as a sheet, edit its colors, and apply the sheet back as a new theme.
+
+Colors are a real type: written as #ff8800, rgb(), oklch() or a name like red, they add, subtract, scale and mix in OKLab, and a Color cell shows a swatch beside its value.
+
+Read more:
+- Omasheet 0.1.14: https://omasheet.org/r/v0.1.14/
+- The guide: https://omasheet.org/guide/
