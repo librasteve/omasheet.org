@@ -88,8 +88,10 @@ Odd := 1, 3 ... Inf                    // a sequence, from its seeds
 - Arithmetic between types follows a fixed join table (`Integer` with `Decimal` gives a `Decimal`, anything with a `Float` gives a `Float`, and so on). Exact numbers stay exact until a `Float` joins them. A typed column is strict, use: `.Decimal()`, `.Percent()` and the like to convert.
 - `x // y` is `x`, or `y` where `x` is empty. Comparisons chain: `0 < x <= 10`.
 - **Conditionals.** A comparison, `==  !=  <  >  <=  >=` or `in`, gives `true` or `false`, and `and`, `or`, `xor` and `not` join them: `Beats_50ms := Cold <= Target`, `Ok := Margin > 10% and Cost < Budget`. A condition also picks rows, `Sales[; Revenue > 100]`.
-- **`if … then … else`** is an expression of its own, so it can sit anywhere a value can, and it nests: `Label := if Margin > 20% then 'good' else if Margin > 5% then 'ok' else 'thin'`.
-- `f(x, y)`, `x.f(y)` and `x |> f(y)` are the same call. A type name converts: `Integer(x)`, `x.Integer()`.
+- **`if … then … else`** is an expression of its own, so it can sit anywhere a value can, and it nests: `Label := if Margin > 20% then 'good' else if Margin > 5% then 'ok' else 'thin'`. `c ?? a !! b` is `if c then a else b`. 
+- `a xx n` **repeats** `a` `n` times and `a ++ b` **joins** two vectors: `[1, 2] xx 2` is `[1, 2, 1, 2]`.
+- A string in backticks is a template, `` `{Name} owes {Total.fmt('.2f')}` ``: each `{}` holds an expression, and its value is written into the text.
+- `f(x, y)`, `x.f(y)` and `x |> f(y)` are the same call. Always write the brackets: `x.sum()`, not `x.sum`. A type name converts: `Integer(x)`, `x.Integer()`.
 
 The `pipe` operator `|>` is great for queries - see [Sort, Filter &amp; Query](#sort-filter-query) to learn more.
 
@@ -129,9 +131,9 @@ The `fn()` button at the foot of the app lists every function. A function is cal
 | Among a column | `is_unique is_duplicated is_first_distinct is_last_distinct` |
 | Maths | `abs round floor ceil sqrt exp ln log10 log2 sin cos tan arcsinh arccosh arctanh` and more, and the constants `pi tau e c planck hbar kB NA R` |
 | Complex | `re im conj arg sign` |
-| Converting | `Integer Decimal Percent Float String Boolean Date Time Datetime Duration`, or `cast(x, Integer)` |
-| Dates | `today now year month day weekday quarter week ordinal_day hour minute second date time is_leap_year` |
-| Durations | `total_days total_hours total_minutes total_seconds` |
+| Converting | `Integer Decimal Percent Float String Boolean Date Clock Datetime Duration Time Color GPS`, or `cast(x, Integer)` |
+| Dates | `today now year month day weekday quarter week ordinal_day hour minute second date clock is_leap_year` |
+| Durations | `total_days total_hours total_minutes total_seconds`. A `Time` is a quantity such as `90min`: `(90min).Duration()` and `PT1H30M.Time()` convert |
 | Months | `add_months month_end month_start` |
 | Time zones | `convert_time_zone utc local base_utc_offset time_zone` |
 
@@ -201,7 +203,9 @@ An undeclared column infers its type from its cells, so one column can mix types
 | `Quantity` | `5kg`, `9.81m.s^-2`, `20°C`: a number with a unit (see Units) |
 | `Complex` | `3+4i`, `5e0+5e0i`: two `Float` parts |
 | `String`, `Boolean` | `hi`, `true` |
-| `Date`, `Time`, `Datetime`, `Duration` | `2025-01-31`, `09:30`, `2025-01-31T09:30`, `PT1H30M` |
+| `Date`, `Clock`, `Datetime`, `Duration` | `2025-01-31`, `09:30`, `2025-01-31T09:30`, `PT1H30M` |
+| `GPS` | `51.5074,-0.1278`: a latitude and longitude in degrees |
+| `Color` | `#ff0000`, `oklch(62.796% 0.25768 29.234)`: a CSS color |
 | `Url`, `Email`, `Uuid` | `https://example.com`, `name@example.com`, `7b4e2c10-…` |
 
 **Text.** A `String` is written in `'single quotes'` in OMX, and in a cell it is Markdown unless it is in `"double quotes"`, which are a literal. In a cell, `**bold**` is bold and `"**bold**"` is the characters as written. Text made by a formula is shown as it is, and HTML in a cell is shown as text.
@@ -231,17 +235,19 @@ Text
 Dates and times
    Datetime
       Date
-      Time
+      Clock
       Duration
 Other
    Boolean
    Quantity
    Currency
+   GPS
+   Color
 ```
 
 An indented type is a narrower kind of the one above it. **Set type_** writes the `Name : Type` line and leaves the cells as they are, so a cell that does not fit is an error to put right.
 
-A quantity is just `Quantity` here. Its kind, such as `Mass` or `Duration`, comes from **Set unit…**.
+A quantity is just `Quantity` here. Its kind, such as `Mass` or `Time`, comes from **Set unit…**.
 
 </details>
 
@@ -281,7 +287,7 @@ error: cannot add kg and m: they measure Mass and Length
 == SI Base
 m | Length (metre)
 kg | Mass (kilogram)
-s | Duration (second)
+s | Time (second)
 A | Current (ampere)
 K | Temperature (kelvin)
 mol | AmountOfSubstance (mole)
@@ -302,11 +308,11 @@ gon | Angle (gon)
 sr | SolidAngle (steradian)
 
 == Timespan
-min | Duration (minute)
-h | Duration (hour)
-d | Duration (day)
-wk | Duration (week)
-yr | Duration (year)
+min | Time (minute)
+h | Time (hour)
+d | Time (day)
+wk | Time (week)
+yr | Time (year)
 
 == Magnitude
 g | Mass (gram)
@@ -338,6 +344,8 @@ N.m | Torque
 W.m^-2 | Irradiance
 kg.m^-2 | ArealDensity
 kg.m^-3 | Density
+Bel | Level (bel)
+dB | Level (decibel)
 
 == Thermal
 °C | Temperature (Celsius)
@@ -889,7 +897,7 @@ A format says how a column's cells are shown, without changing them. It goes in 
 
 ```omx
 FileSize   : Data[MiB; v_'.0f]       // 1,060 MiB
-Cold       : Duration[ms; v_.1f]     // 57.0 ms
+Cold       : Time[ms; v_.1f]         // 57.0 ms
 Change     : Percent
 Beats_50ms : Boolean[✓✗]             // ✓ or ✗
 ```
@@ -940,7 +948,9 @@ A format is flags, a width, `.places` and a conversion, in that order, and only 
 | `±` `~` | uncertainty as `10.50 ± 0.30`, or the value alone | `±.2f` → `10.50 ± 0.30` |
 | `v` `_` | the unit in each row, with a space before it | `g; v_.1f` → `10.5 g` |
 | `*` | a metric prefix that suits each value | `*m` → `1.5km`, `2mm` |
-| `s` `min` `h` `d` `wk` `iso` | a duration in that unit, or as ISO 8601 | `h; .2f` → `1.50`, `iso` → `PT1H30M` |
+| `iso` | a duration as ISO 8601 | `iso` → `PT1H30M` |
+| `dms` | a `GPS` point as degrees, minutes and seconds | `dms.1` → `51°30′26.6″N 0°7′40.1″W` |
+| `oklch` `hex` `fill` | a `Color` as OKLCH, as sRGB hex, or as a filled cell | `hex` → `#ff0000` |
 | `%Y %m %b %d %a` | year, month, month name, day, weekday | `%b` → `Jan` |
 | `%H %M %S %p %Z` | hour, minute, second, AM or PM, zone | `%H` → `17` |
 | `%x %X %c` | a date, a time, or both, as your locale writes them | `%x` → `31/01/2025` |
@@ -1062,11 +1072,11 @@ The **Operators** button opens this legend, trimmed to the column's type. It com
 | `.is_nan()` `.is_finite()` | holds NaN, or a finite number | `*.is_finite()` |
 | `.year .month .day` | the parts of a date | `*.year == 2025` |
 | `.weekday` | 1 Monday to 7 Sunday | `*.weekday >= 6` |
-| `.hour .minute .second` | the parts of a time | `*.minute == 0` |
+| `.hour .minute .second` | the parts of a clock | `*.minute == 0` |
 | `.total_hours()` | a duration in hours, also days, minutes, seconds | `*.total_hours() > 1.5` |
 | `and` `or` `not` `( )` | join conditions | `(* < 1 or * > 10) and * != 5` |
 
-A duration is compared with a quantity of time, `* > 1h` or `* < 90min`.
+A duration is compared with another, `* > PT1H` or `* < PT90M`; a quantity of time is cast first, `(1h).Duration()`.
 
 </details>
 
@@ -1186,6 +1196,8 @@ Everything the app does is available on the command line. `omasheet` with no com
 | `omasheet import file.xlsx` | write an XLSX Workbook, CSV, JSON or Parquet file as an `.omx` |
 | `omasheet export file.omx --xlsx` | write the calculated sheets as XLSX, `--csv`, `--json` or `--parquet` |
 | `omasheet render report.md` | render a Markdown report with its files calculated |
+| `omasheet theme load` | on Omarchy, print the theme in use as a sheet of its colors |
+| `omasheet theme apply file.omx --name NAME` | on Omarchy, make a sheet's `Role` and `Tint` columns a new theme and put it in use |
 
 ```sh
 omasheet lint benchmark.omx                                # every mistake at once, with its line

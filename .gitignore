@@ -7,3 +7,4 @@ vendor/bundle
 Gemfile.lock
 .DS_Store
 .venv/
+__pycache__/
