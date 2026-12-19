@@ -22,6 +22,7 @@ What to look at:
 - `Column head` shows the name. As cells are filled, so the column will infer the narrowest common type. Right click and Set type... to declare a type. This adds `:`, as in `:String` or `:Integer`. Square brackets hold the unit or format, as in `:Data[MiB]`. 
 - `Formula column` has one formula for every row. Edit it once and every row follows. The `=` marks a formula column.
 - `Head circle` opens the column control: sort ascending or descending, and a filter. See <a href="#sort-filter-query">Sort, Filter &amp; Query</a>.
+- Text in a cell is Markdown - `web links` open in a preview pane with Ctrl+click (⌘-click on a Mac).
 - `Right-click` the head for `Set type…`, `Set unit…` and `Set format…`, described in <a href="#types">Types</a>, <a href="#units">Units</a> and <a href="#formats">Formats</a>.
 - `Style bar` sits beside the formula box: undo and redo, bold, italic, heading level, alignment, width, freeze and hide. See <a href="#styles">Styles</a>.
 - `Footer` has a tab for each sheet, and four buttons on the right: <img src="/assets/images/plots-glyph.png" alt="the plots button" style="display:inline;height:1.4em;margin:0 .1em;vertical-align:middle;border:0;border-radius:4px;box-shadow:none"> shows the plot pane (see <a href="#plots">Plots</a>), `fn()` lists the functions, `</>` shows the source of the whole file, and `?` lists the keyboard shortcuts.
@@ -90,6 +91,8 @@ Odd := 1, 3 ... Inf                    // a sequence, from its seeds
 - **Conditionals.** A comparison, `==  !=  <  >  <=  >=` or `in`, gives `true` or `false`, and `and`, `or`, `xor` and `not` join them: `Beats_50ms := Cold <= Target`, `Ok := Margin > 10% and Cost < Budget`. A condition also picks rows, `Sales[; Revenue > 100]`.
 - **`if … then … else`** is an expression of its own, so it can sit anywhere a value can, and it nests: `Label := if Margin > 20% then 'good' else if Margin > 5% then 'ok' else 'thin'`. `c ?? a !! b` is `if c then a else b`. 
 - `a xx n` **repeats** `a` `n` times and `a ++ b` **joins** two vectors: `[1, 2] xx 2` is `[1, 2, 1, 2]`.
+- **Rounding.** A tie goes to the even digit, so `round(2.5)` is `2` and `round(3.5)` is `4`, for every type of number. `round_ties_away(x)` takes a tie away from zero.
+- `x.split()` gives the **parts** of a value as a vector, and `join('Type', …)` makes a value from them: a `GPS` point, `Complex`, `Datetime`, `Fraction`, `Quantity` or `Color`. `'a,b'.split(',')` splits text.
 - A string in backticks is a template, `` `{Name} owes {Total.fmt('.2f')}` ``: each `{}` holds an expression, and its value is written into the text.
 - `f(x, y)`, `x.f(y)` and `x |> f(y)` are the same call. Always write the brackets: `x.sum()`, not `x.sum`. A type name converts: `Integer(x)`, `x.Integer()`.
 
@@ -101,10 +104,11 @@ The `pipe` operator `|>` is great for queries - see [Sort, Filter &amp; Query](#
 | Literal | Written |
 |---|---|
 | percent, fraction | `20%`, `<2 3/4>` |
-| uncertain | `10 ± 0.1`, `10.5(3)` |
+| uncertain | `10.50(03)`, `5kg ± 300g` |
 | quantity | `5kg`, `300cm`, `20°C` |
-| scale | `1k.`, `1.5M.` |
+| scale | `1k.`, `1.5M.`, `5ppm`, `2bn` |
 | date, duration | `2025-01-31`, `PT1H30M` |
+| GPS point | `<-0.1278,51.5074>`, longitude first |
 | list, range | `[1, 2, 3]`, `1..5`, `^n` |
 
 From loosest to tightest: `|>`, `or`, `xor`, `and`, `not`, `//`, comparisons, ranges, `+ -`, `* / %`, negation, `**` (power), the uncertainty sign in `10 ± 0.1`, then `[ ]` and `.`. `**` runs right to left, so `2 ** 3 ** 2` is `2 ** 9`, and `±` binds tighter than `**`, so `10 ± 0.1 ** 2` is `(10 ± 0.1) ** 2`.
@@ -125,11 +129,13 @@ The `fn()` button at the foot of the app lists every function. A function is cal
 | Booleans | `xor nand nor`, and `all any none` of a column |
 | Empty or not | `is_null is_not_null fill_null is_in` |
 | Not a number | `is_nan is_not_nan is_finite is_infinite` |
+| Parts | `split join`: `GPS`, `Complex`, `Datetime`, `Fraction`, `Quantity` or `Color`. Text splits on a separator, `'a,b'.split(',')`, and `join('String', ',', …)` puts it back, taking pieces or vectors of them |
+| GPS | `lat lon alt measure distance bearing` |
 | Text | `starts_with ends_with contains contains_any matches len_chars to_lowercase to_uppercase` |
 | Showing a value | `fmt('.2f')` gives a value as text in a format |
 | Chance | `rand roll pick`. `--seed 7` makes a run repeatable |
 | Among a column | `is_unique is_duplicated is_first_distinct is_last_distinct` |
-| Maths | `abs round floor ceil sqrt exp ln log10 log2 sin cos tan arcsinh arccosh arctanh` and more, and the constants `pi tau e c planck hbar kB NA R` |
+| Maths | `abs round round_ties_away floor ceil sqrt exp ln log10 log2 sin cos tan arcsinh arccosh arctanh` and more, and the constants `pi tau e c planck hbar kB NA R` |
 | Complex | `re im conj arg sign` |
 | Converting | `Integer Decimal Percent Float String Boolean Date Clock Datetime Duration Time Color GPS`, or `cast(x, Integer)` |
 | Dates | `today now year month day weekday quarter week ordinal_day hour minute second date clock is_leap_year` |
@@ -197,14 +203,14 @@ An undeclared column infers its type from its cells, so one column can mix types
 | `Integer`, `Hex`, `Octal`, `Binary` | `42`, `0xff`, `0o17`, `0b101` |
 | `Decimal` | `19.99`, `1.0`: always with a point, exact to 18 places |
 | `Fraction` | `1/7`, `2 3/4`, `2/1`: the exact rational, never rounded |
-| `Percent` | `20%`: exact, shown as a percentage to two places |
+| `Percent` | `20%`: exact, shown as a percentage |
 | `Float` | `1.5e3`, `1e0`, `Inf`, `NaN`: always with an exponent |
 | `Scientific` | `10.5(3)`, `1.0(00)e0`, `10 ± 0.3`: a value with its uncertainty |
 | `Quantity` | `5kg`, `9.81m.s^-2`, `20°C`: a number with a unit (see Units) |
 | `Complex` | `3+4i`, `5e0+5e0i`: two `Float` parts |
 | `String`, `Boolean` | `hi`, `true` |
 | `Date`, `Clock`, `Datetime`, `Duration` | `2025-01-31`, `09:30`, `2025-01-31T09:30`, `PT1H30M` |
-| `GPS` | `51.5074,-0.1278`: a latitude and longitude in degrees |
+| `GPS`, `GPS_PointXYZ`, `GPS_PointXYZM` | `-0.1278,51.5074`: a longitude and latitude in degrees, then an altitude and a measure |
 | `Color` | `#ff0000`, `oklch(62.796% 0.25768 29.234)`: a CSS color |
 | `Url`, `Email`, `Uuid` | `https://example.com`, `name@example.com`, `7b4e2c10-…` |
 
@@ -237,17 +243,48 @@ Dates and times
       Date
       Clock
       Duration
+Navigation
+   GPS
+      GPS_PointXYZ
+      GPS_PointXYZM
 Other
    Boolean
    Quantity
    Currency
-   GPS
    Color
 ```
 
 An indented type is a narrower kind of the one above it. **Set type_** writes the `Name : Type` line and leaves the cells as they are, so a cell that does not fit is an error to put right.
 
 A quantity is just `Quantity` here. Its kind, such as `Mass` or `Time`, comes from **Set unit…**.
+
+</details>
+
+<details markdown="1">
+<summary>GPS points</summary>
+
+A point is a longitude, then a latitude, in decimal degrees on WGS84, the order GeoParquet uses. `GPS_PointXYZ` adds an altitude in metres, and `GPS_PointXYZM` an altitude and a measure. `GPS` is short for `GPS_PointXY`.
+
+```omx
+sheet Places
+
+Where : GPS
+Km    : Length[km; .0f]
+
+| City   | Where            | Km | Shown |
+| ------ | ---------------- | -- | ----- |
+| London | -0.1278,51.5074  | *  | *     |
+| Paris  |  2.3522,48.8566  | *  | *     |
+
+Km    := <-0.1278,51.5074>.distance(Where)
+Shown := Where
+```
+
+- `lon()`, `lat()`, `alt()` and `measure()` give the parts, and `GPS(lon, lat)` makes a point. Add an altitude, and a measure, as more arguments.
+- `a.distance(b)` is the great-circle distance, a `Length`, and `a.bearing(b)` the initial bearing from north, an `Angle`.
+- The format `dms` shows degrees, minutes and seconds: `GPS[dms.1]` gives `0°7′40.1″W 51°30′26.6″N`.
+- A Parquet export writes points as GeoParquet, and GeoParquet points from other tools, such as GeoPandas, are read the same way. A view can also make a point from plain columns: `Pos : GPS_PointXYZ from Lon, Lat, Alt`.
+- To map values at points, use a `contour` plot: see <a href="#plots">Plots</a>.
 
 </details>
 
@@ -278,7 +315,7 @@ error: cannot add kg and m: they measure Mass and Length
 <details markdown="1">
 <summary>Set unit…</summary>
 
- Lists `kg`, `N`, `m^2`, or any unit you type, such as `mg` or `kN.m`. The column becomes a column of that kind of quantity, so `mg` makes it `Mass[mg]`. The column's head shows the unit once, `Mass[mg]`, and its cells are plain numbers. A `v` in the format, `Mass[mg; v]`, puts the unit in each cell too.
+ Lists `kg`, `N`, `m^2`, or any unit you type, such as `mg` or `kN.m`. The column becomes a column of that kind of quantity, so `mg` makes it `Mass[mg]`. The column's head shows the unit once, `Mass[mg]`, and its cells are plain numbers. A `v` before the unit, `Mass[vmg]`, puts the unit in each cell too.
 
 <details markdown="1">
 <summary>Metric</summary>
@@ -891,13 +928,13 @@ Qi      quebi   2^100   1.268e30
 
  For data cells, the literal originally entered defines the type. Values are stored exactly and formats never affect this. The underlying value is shown in the bottom bar when you hover over any cell that hides precision for ease of display.
  
- With no format, a number is shown in full, in the literal form of its type: `1234567`, `1/3`, `0.3333`, `1.5e0`. Set a column format to change this. The `general` format is the relaxed display: it rounds to three places and marks a cut with a trailing `·`, shows e notation below `1e-9` and from `1e10` up (`1e+30`), and groups a whole part from 10,000 by your locale. A `Float` is first rounded to 15 places to hide arithmetic noise, so `sin(pi)` shows `0·`.
+ With no format, a number is shown in full, in the literal form of its type: `1234567`, `1/3`, `0.3333`, `1.5e0`. Set a column format to change this. `sheet Sales[general]` applies it to every column of a sheet that has no format of its own. The `general` format is the relaxed display: it rounds to three places and marks a cut with a trailing `·`, shows e notation below `1e-9` and from `1e10` up (`1e+30`), and groups a whole part from 10,000 by your locale. A `Float` is first rounded to 15 places to hide arithmetic noise, so `sin(pi)` shows `0·`.
 
-A format says how a column's cells are shown, without changing them. It goes in the column's declaration, after the type and its unit, behind a `;`. The Benchmark sheet above is declared like this:
+A format says how a column's cells are shown, without changing them. It goes in the column's declaration, in square brackets: flags such as `v` sit before the unit, `[v_ms; .1f]`, and the number format follows a `;`. The Benchmark sheet above is declared like this:
 
 ```omx
-FileSize   : Data[MiB; v_'.0f]       // 1,060 MiB
-Cold       : Time[ms; v_.1f]         // 57.0 ms
+FileSize   : Data[v_MiB; '.0f]       // 1,060 MiB
+Cold       : Time[v_ms; .1f]         // 57.0 ms
 Change     : Percent
 Beats_50ms : Boolean[✓✗]             // ✓ or ✗
 ```
@@ -916,7 +953,7 @@ The format is display only: the value held is still `1.5`, and the bottom bar an
 Money takes a currency and a format, and conversions use rates you can date-stamp:
 
 ```omx
-Revenue : Currency[USD; $.2f]
+Revenue : Currency[$USD; .2f]
 Tax := Revenue * TaxRate
 ```
 
@@ -946,15 +983,19 @@ A format is flags, a width, `.places` and a conversion, in that order, and only 
 | `d` `f` `e` `g` | whole, fixed, exponent, or whichever reads better | `.3g` → `3.14` |
 | `x` `o` `b` | hexadecimal, octal, binary (`#` adds the prefix) | `#x` → `0xff` |
 | `±` `~` | uncertainty as `10.50 ± 0.30`, or the value alone | `±.2f` → `10.50 ± 0.30` |
-| `v` `_` | the unit in each row, with a space before it | `g; v_.1f` → `10.5 g` |
-| `*` | a metric prefix that suits each value | `*m` → `1.5km`, `2mm` |
+| `v` `_` | before the unit: the unit in each row, with a space before it | `v_g; .1f` → `10.5 g` |
+| `^` | before the unit: written plain, not `m⋅s⁻¹` | `^m.s^-1` |
+| `*` | before the unit: a metric prefix that suits each value | `*m` → `1.5km`, `2mm` |
 | `iso` | a duration as ISO 8601 | `iso` → `PT1H30M` |
 | `dms` | a `GPS` point as degrees, minutes and seconds | `dms.1` → `51°30′26.6″N 0°7′40.1″W` |
 | `oklch` `hex` `fill` | a `Color` as OKLCH, as sRGB hex, or as a filled cell | `hex` → `#ff0000` |
 | `%Y %m %b %d %a` | year, month, month name, day, weekday | `%b` → `Jan` |
 | `%H %M %S %p %Z` | hour, minute, second, AM or PM, zone | `%H` → `17` |
 | `%x %X %c` | a date, a time, or both, as your locale writes them | `%x` → `31/01/2025` |
-| `$` | a currency sign before the number | `EUR; $` → `€4.55` |
+| `$` `$>` | before the currency: its sign before the number, or after it | `$EUR` → `€4.55` |
+| `; word` | a scale: the number as so many of it | `.1f; ppm` → `5.0ppm` |
+
+**Scales.** A scale is a power of ten that is not a unit, so `5ppm` is the number 0.000005. Put it after a `;` to show a column that way, `Decimal[.1f; ppm]`, or pick it from the **Scales** pane, opened from the `;` row of the Formats pane. The words are `ppm`, `ppb`, `ppq`, `permille`, `pcm`, `bp`, `thousand` to `decillion` (a billion is 10^9), `thousandth` to `decillionth`, `mn`, `bn`, `tn`, `lakh` and `crore`.
 
 A Boolean format is any two different characters, the symbol for true and then for false: `10`, `xo`, `XO`, `✓✗`.
 
@@ -1115,7 +1156,7 @@ title: Local gravity g (m/s²) by lab
 
 `plot Name` is followed by `key: value` lines up to the next blank line. Only `type` is required. The plot may come before or after its sheet, and its name must not be that of a sheet, a constant or another plot.
 
-- `type` is one of fourteen kinds: `line`, `bar`, `pie`, `candle`, `scatter`, `area`, `stacked`, `step`, `histogram`, `box`, `heatmap`, `waterfall`, `bubble` or `donut`.
+- `type` is one of `line`, `bar`, `pie`, `candle`, `scatter`, `area`, `stacked`, `step`, `histogram`, `box`, `heatmap`, `waterfall`, `bubble`, `donut`, `hbar`, `hstacked` or `contour`.
 - `data` is a sheet by name, or one piped through stages, as in `Readings |> select(Time, Value, Limit)`. To plot a grouping or a join, plot the sheet that holds it by name.
 - `x` is the column of labels (the first column of `data` if left out) and `y` the columns of values, `Revenue, Cost` (all the others if left out). Numbers, percentages, quantities and durations can be plotted, while dates and text in `x` are labels in the order of the rows.
 - `title`, `width` and `height` (in pixels, 640 by 360 if left out) and `legend` (`true` or `false`) set the look. `palette` is `classic`, `vivid`, `pastel`, `earth`, `cool`, `warm` or `mono`.
@@ -1134,8 +1175,54 @@ title: Local gravity g (m/s²) by lab
 - `pie` takes one `y` column of values that are not negative and shows each slice's share. `donut` is a pie with a hole.
 - `histogram` counts the values of each `y` column in shared bins, and `box` shows the quartiles, the median, whiskers and the outliers.
 - `heatmap` is a cell for each value, as dark as it is large, with a row for each row of `data` and a column for each `y` column.
+- `hbar` and `hstacked` are `bar` and `stacked` turned on their side.
+- `contour` draws contour lines of a value at GPS points, described below.
 - `waterfall` takes one `y` column of changes, draws each from where the last ended, and ends with a bar for the total.
 - `candle` is for uncertainty. One `Scientific` column is drawn as a body of the value ± `k`σ with a wick of ± 2`k`σ, and four columns are read as open, high, low and close.
+
+</details>
+
+<details markdown="1">
+<summary>Contour maps</summary>
+
+<figure class="shot">
+<img src="/assets/images/contour.svg" alt="A contour plot of the heights of Scotland: shaded contour bands and labelled lines every 200 metres over the coastline, with a dot at each hill and town and a scale from 10 to 1345 metres.">
+<figcaption>Heights of Scottish hills and towns, from 28 points.</figcaption>
+</figure>
+
+A `contour` plot takes points from a `GPS` column as `x`, and one column of numbers or quantities as `y`. With no `y`, it uses the altitude of the points.
+
+```omx
+sheet Survey
+
+Where : GPS_PointXYZ
+Height : Length[m; .0f]
+
+| Place     | Where                 | Height |
+| --------- | --------------------- | ------ |
+| Ben Nevis | -5.0036,56.7969,1345  | *      |
+| Lochnagar | -3.2457,56.9602,1155  | *      |
+| Inverness | -4.2247,57.4778,10    | *      |
+| Glasgow   | -4.2518,55.8642,40    | *      |
+
+Height := Where.alt()
+
+plot Heights
+type: contour
+data: Survey
+x: Where
+y: Height
+title: Heights of Scotland, m
+width: 560
+height: 640
+map: outline mono muted
+```
+
+- `levels`, 2 to 30, is about how many lines there are (8 if left out). They fall on round numbers.
+- `shade: false` draws the lines alone, with no filled bands.
+- `map` draws a background. `outline` is the coastlines from Natural Earth, built into the app. `detail` is the OpenStreetMap street map. Then `color` or `mono`, and `muted` or `sharp`: `map: detail mono muted`.
+- With `detail`, the map tiles are fetched from `tile.openstreetmap.org`, so that server learns the area you plot. They are then kept in the cache.
+- The points are joined into triangles, and the value is taken as linear across each one. Data across the 180° meridian or past 85° of latitude is refused.
 
 </details>
 
@@ -1143,7 +1230,8 @@ title: Local gravity g (m/s²) by lab
 
 - `+ Plot` in the footer makes a plot: a name, a kind and the data, which is the sheet on view to begin with.
 - `⚙` at the top right of the pane opens its settings: the `type` as tiles of pictures (a kind the data does not suit is dimmed, and says why), the `data` expression, the columns as chips (one for `x` and any number ticked for `y`), the other options, and the `palette`. A field takes its change when Enter is pressed or it is left.
-- `⋯` renames or deletes the plot.
+- A double-click on a plot's tab renames it, and **Delete Plot**, at the foot of the settings, deletes it after asking. The settings stand beside the plot or under it, as you choose.
+- For a contour, the settings also have **Shaded** or **Lines**, `levels`, and the **Background**: Off, Outline or Detail.
 - `F7` steps round the plots and the plot settings, and `Esc` steps back.
 
 **In a report.** Write `{{ Name }}` where the plot should go and a report draws it as an SVG in the page itself. See <a href="#reports">Reports</a>.
@@ -1246,6 +1334,7 @@ omasheet export budget.omx --parquet --meta    # keep the formulas in the Parque
 
 - **Import** prints the file it makes, and reports anything that was changed or left behind. `-o FILE` writes it instead.
 - **Export** writes beside the file: `budget.omx` becomes `budget.xlsx`, `budget.csv`, `budget.json` or `budget.parquet`. `-o FILE` writes it elsewhere, and `--sheet NAME` exports one sheet.
+- **GPS points** are written to Parquet as GeoParquet, and read from it.
 - **CSV and Parquet hold one sheet**, so a file with several is written as `budget.Sales.csv`, and so on.
 - **Parquet and formulas.** `--meta` keeps the file's formulas, constants and functions in the Parquet's metadata, so importing it gives them back. `--decimal` writes a `Fraction` column as the nearest `Float64`.
 - **Big files.** A Parquet or CSV file can be a read-only `view`, so the data stays where it is. See Sort, Filter &amp; Query.
