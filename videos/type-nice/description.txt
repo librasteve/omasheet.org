@@ -1,0 +1,7 @@
+A short screen recording of Omasheet's numeric types: Decimal, Fraction, Float, Scientific (with uncertainty) and Complex columns, and how each one shows exactly what it holds.
+
+Typed columns are strict, nothing is lost, and rounding only happens when you ask for it - with a mark that says so.
+
+Read more:
+- The 4 Laws of Numerics: https://omasheet.org/blog/numeric-display-laws/
+- The laws of type: https://omasheet.org/type-laws/

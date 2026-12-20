@@ -1,0 +1,9 @@
+A screen recording of Omasheet 0.1.15 with GeoPolars: open six million places from a GeoParquet file, ask where Europe is busiest and where it is a long way to the next pharmacy, then map London's places as a contour plot over an outline or street map.
+
+GPS points are a real type, read from and written to GeoParquet, and the file that holds the sheets and plots is plain text.
+
+Read more:
+- The guide: https://omasheet.org/guide/
+- GitHub: https://github.com/librasteve/omasheet
+
+Map data © OpenStreetMap contributors. Places data from Overture Maps.
