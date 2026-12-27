@@ -41,7 +41,7 @@ image: /assets/images/card.png
     </div>
     <div class="term file" role="group" aria-label="The file benchmark.omx. The column format lines are omitted for brevity."><div class="fbar">benchmark.omx</div><pre><span class="k">const</span> Target = <span class="v">50</span>
 
-<span class="k">sheet</span> Benchmark
+<span class="k">=sheet</span> Benchmark
 
 | Run             | FileSize | Rows     | Cold | Warm | Change | Beats_50ms |
 <span class="c">| --------------- | -------- | -------- | ---- | ---- | ------ | ---------- |</span>
@@ -51,7 +51,9 @@ image: /assets/images/card.png
 | Parquet, large  | 610      | 23900000 | 45.6 | 37   | <span class="k">*</span>      | <span class="k">*</span>          |
 
 Change <span class="k">:=</span> (Warm/Cold-1).Percent
-Beats_50ms <span class="k">:=</span> Cold &lt;= Target</pre></div>
+Beats_50ms <span class="k">:=</span> Cold &lt;= Target
+
+<span class="k">=end sheet</span></pre></div>
   </div>
 
   <div class="feature flip rise">

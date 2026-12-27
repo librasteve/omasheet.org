@@ -12,19 +12,20 @@ A brief tour of Omasheet. The complete reference for every type, function and op
 <summary><h2 id="introduction">Introduction</h2></summary>
 
 <figure class="shot">
-<img src="/assets/images/screenshot.png" alt="A sheet shown in the app: a column header for each column with its type beneath, four rows of data, and the formula for the Change column in the box at the top.">
-<figcaption>A sheet shown in the app: a column header for each column with its type beneath, four rows of data, and the formula for the Change column in the box at the top. Types, units and formats are covered later, in their own sections: <a href="#types">Types</a>, <a href="#units">Units</a> and <a href="#formats">Formats</a>.</figcaption>
+<img src="/assets/images/screenshot.png" alt="A sheet shown in the app: a column header for each column with its type beneath, four rows of data, and the current cell in the box at the top.">
+<figcaption>A sheet shown in the app: a column header for each column with its type beneath, four rows of data, and the current cell in the box at the top. Types, units and formats are covered later, in their own sections: <a href="#types">Types</a>, <a href="#units">Units</a> and <a href="#formats">Formats</a>.</figcaption>
 </figure>
 
 What to look at:
 
-- `Top box` shows the source of the current cell, here the formula of `Change`, with the cell's address beside it: `Benchmark[Change; 0]`. Click or hit Enter to edit a cell.
+- `Top box` shows the source of the current cell, here the text `CSV, large`, with the cell's address beside it: `Benchmark[Run; 0]`. In a formula column, such as `Change`, it shows the formula. Click or hit Enter to edit a cell.
 - `Column head` shows the name. As cells are filled, so the column will infer the narrowest common type. Right click and Set type... to declare a type. This adds `:`, as in `:String` or `:Integer`. Square brackets hold the unit or format, as in `:Data[MiB]`. 
 - `Formula column` has one formula for every row. Edit it once and every row follows. The `=` marks a formula column.
 - `Head circle` opens the column control: sort ascending or descending, and a filter. See <a href="#sort-filter-query">Sort, Filter &amp; Query</a>.
 - Text in a cell is Markdown - `web links` open in a preview pane with Ctrl+click (⌘-click on a Mac).
 - `Right-click` the head for `Set type…`, `Set unit…` and `Set format…`, described in <a href="#types">Types</a>, <a href="#units">Units</a> and <a href="#formats">Formats</a>.
 - `Style bar` sits beside the formula box: undo and redo, bold, italic, heading level, alignment, width, freeze and hide. See <a href="#styles">Styles</a>.
+- `Notes icon`, left of the file name, shows the notes pane. See <a href="#notes">Notes</a>.
 - `Footer` has a tab for each sheet, and four buttons on the right: <img src="/assets/images/plots-glyph.png" alt="the plots button" style="display:inline;height:1.4em;margin:0 .1em;vertical-align:middle;border:0;border-radius:4px;box-shadow:none"> shows the plot pane (see <a href="#plots">Plots</a>), `fn()` lists the functions, `</>` shows the source of the whole file, and `?` lists the keyboard shortcuts.
 
 </details>
@@ -35,9 +36,10 @@ What to look at:
 An `.omx` file is plain text. Here's `benchmark.omx`:
 
 ```omx
-const Target = 50        // ensure that rust "snap"
+// ensure that rust "snap"
+const Target = 50
 
-sheet Benchmark
+=sheet Benchmark
 
 | Run             | FileSize | Rows     | Cold | Warm | Change | Beats_50ms |
 | --------------- | -------- | -------- | ---- | ---- | ------ | ---------- |
@@ -48,13 +50,16 @@ sheet Benchmark
 
 Change := (Warm/Cold-1).Percent()
 Beats_50ms := Cold <= Target
+
+=end sheet
 ```
 - A sheet is a Markdown table, so it reads as a table on GitHub too.
 - `const Target = 50` names a value you can use anywhere in the file.
-- `sheet Benchmark` starts a sheet, and the table under it is its data. A `*` cell has no value written in it: the column's formula gives it one.
+- `=sheet Benchmark` starts a sheet and `=end sheet` closes it. The table between them is its data. A `*` cell has no value written in it: the column's formula gives it one.
 - A cell that starts with `=` is a formula for that cell alone. A `:=` line is a formula for the whole column.
 - An empty cell is missing: arithmetic with it gives missing, and an aggregate passes over it.
-- Text after `//` in a line is a comment.
+- A line that starts with `//` is a comment.
+- `=note` holds text that describes the file or part of it: see [Notes](#notes).
 - Text in OMX, in a formula or a `const`, is in `'single quotes'`: `Label := if Margin > 20% then 'good' else 'thin'`.
 - Text in a cell is Markdown, so `**bold**` and `[a link](there.md)` work in the app and in a rendered report. Put the text in `"double quotes"` to make it literal, shown exactly as written.
 
@@ -83,7 +88,8 @@ Profit := Revenue - Cost
 Margin := (Profit / Revenue).Percent
 Label  := if Margin > 20% then 'good' else 'thin'
 Running := Revenue.cumsum()
-Odd := 1, 3 ... Inf                    // a sequence, from its seeds
+// a sequence, from its seeds
+Odd := 1, 3 ... Inf
 ```
 
 - Arithmetic between types follows a fixed join table (`Integer` with `Decimal` gives a `Decimal`, anything with a `Float` gives a `Float`, and so on). Exact numbers stay exact until a `Float` joins them. A typed column is strict, use: `.Decimal()`, `.Percent()` and the like to convert.
@@ -135,7 +141,7 @@ The `fn()` button at the foot of the app lists every function. A function is cal
 | Showing a value | `fmt('.2f')` gives a value as text in a format |
 | Chance | `rand roll pick`. `--seed 7` makes a run repeatable |
 | Among a column | `is_unique is_duplicated is_first_distinct is_last_distinct` |
-| Maths | `abs round round_ties_away floor ceil sqrt exp ln log10 log2 sin cos tan arcsinh arccosh arctanh` and more, and the constants `pi tau e c planck hbar kB NA R` |
+| Maths | `abs round round_ties_away floor ceil sqrt exp ln log10 log2 sin cos tan arcsinh arccosh arctanh` and more, and the constants `pi tau e phi c planck hbar kB NA R` |
 | Complex | `re im conj arg sign` |
 | Converting | `Integer Decimal Percent Float String Boolean Date Clock Datetime Duration Time Color GPS`, or `cast(x, Integer)` |
 | Dates | `today now year month day weekday quarter week ordinal_day hour minute second date clock is_leap_year` |
@@ -254,6 +260,8 @@ Other
    Color
 ```
 
+**Fix type**, in the column menu or with F5, declares the type the column has inferred. On a declared column it is **Clear type**.
+
 An indented type is a narrower kind of the one above it. **Set type_** writes the `Name : Type` line and leaves the cells as they are, so a cell that does not fit is an error to put right.
 
 A quantity is just `Quantity` here. Its kind, such as `Mass` or `Time`, comes from **Set unit…**.
@@ -266,7 +274,7 @@ A quantity is just `Quantity` here. Its kind, such as `Mass` or `Time`, comes fr
 A point is a longitude, then a latitude, in decimal degrees on WGS84, the order GeoParquet uses. `GPS_PointXYZ` adds an altitude in metres, and `GPS_PointXYZM` an altitude and a measure. `GPS` is short for `GPS_PointXY`.
 
 ```omx
-sheet Places
+=sheet Places
 
 Where : GPS
 Km    : Length[km; .0f]
@@ -278,6 +286,8 @@ Km    : Length[km; .0f]
 
 Km    := <-0.1278,51.5074>.distance(Where)
 Shown := Where
+
+=end sheet
 ```
 
 - `lon()`, `lat()`, `alt()` and `measure()` give the parts, and `GPS(lon, lat)` makes a point. Add an altitude, and a measure, as more arguments.
@@ -928,24 +938,32 @@ Qi      quebi   2^100   1.268e30
 
  For data cells, the literal originally entered defines the type. Values are stored exactly and formats never affect this. The underlying value is shown in the bottom bar when you hover over any cell that hides precision for ease of display.
  
- With no format, a number is shown in full, in the literal form of its type: `1234567`, `1/3`, `0.3333`, `1.5e0`. Set a column format to change this. `sheet Sales[general]` applies it to every column of a sheet that has no format of its own. The `general` format is the relaxed display: it rounds to three places and marks a cut with a trailing `·`, shows e notation below `1e-9` and from `1e10` up (`1e+30`), and groups a whole part from 10,000 by your locale. A `Float` is first rounded to 15 places to hide arithmetic noise, so `sin(pi)` shows `0·`.
+ With no format, a number is shown in full, in the literal form of its type: `1234567`, `1/3`, `0.3333`, `1.5e0`. Set a column format to change this. `=sheet Sales[general]` applies it to every column of a sheet that has no format of its own. The `general` format is the relaxed display: it rounds to three places and marks a cut with a trailing `·`, shows e notation below `1e-9` and from `1e10` up (`1e+30`), and groups a whole part from 10,000 by your locale. A `Float` is first rounded to 15 places to hide arithmetic noise, so `sin(pi)` shows `0·`.
 
 A format says how a column's cells are shown, without changing them. It goes in the column's declaration, in square brackets: flags such as `v` sit before the unit, `[v_ms; .1f]`, and the number format follows a `;`. The Benchmark sheet above is declared like this:
 
 ```omx
-FileSize   : Data[v_MiB; '.0f]       // 1,060 MiB
-Cold       : Time[v_ms; .1f]         // 57.0 ms
-Change     : Percent
-Beats_50ms : Boolean[✓✗]             // ✓ or ✗
+// 1,060 MiB
+FileSize   : Data[v_MiB; '.0f]
+// 57.0 ms
+Cold       : Time[v_ms; .1f]
+// -52.63%·
+Change     : Percent[general]
+// ✓ or ✗
+Beats_50ms : Boolean[✓✗]
 ```
 
 A `Decimal` shows every place it holds, and a format sets what is shown:
 
 ```omx
-A : Decimal                  // 12345.6789 shows as 12345.6789
-B : Decimal[.2f]             // 1.5 shows as 1.50
-C : Decimal[general]         // 12345.6789 shows as 12,345.679·
-D : [general]                // an undeclared column takes only general
+// 12345.6789 shows as 12345.6789
+A : Decimal
+// 1.5 shows as 1.50
+B : Decimal[.2f]
+// 12345.6789 shows as 12,345.679·
+C : Decimal[general]
+// an undeclared column takes only general
+D : [general]
 ```
 
 The format is display only: the value held is still `1.5`, and the bottom bar and `--exact` on the command line show the whole value. A formula column with no declared type takes the type of its formula.
@@ -1009,25 +1027,28 @@ A Boolean format is any two different characters, the symbol for true and then f
 Styles are Markdown in the sheet itself, so they travel with the file and show in a diff. There is no style language to learn.
 
 <figure class="shot">
-<img src="/assets/images/style.png" alt="The Drinks sheet in the app with the Price column selected: the style bar above it shows undo and redo, bold, italic, heading level H2, summary, alignment, width, freeze, hide and clear. Item is bold, Qty italic, Price a heading, and the Total row larger.">
-<figcaption>The Drinks sheet, with the Price column selected. The style bar shows what the selection has: bold, heading level 2 and left alignment are lit. The source is below.</figcaption>
+<img src="/assets/images/style.png" alt="The Drinks sheet in the app with the Price column selected: the box under the ⋯ button shows bold, italic, heading level H2, summary, alignment, width, wrap, freeze, hide and clear. Item is bold, Qty italic, Price a heading, and the Total row larger.">
+<figcaption>The Drinks sheet, with the Price column selected. The window is narrow, so the style bar is in a box under <code>⋯</code>, showing what the selection has: bold, heading level 2 and left alignment are lit. The source is below.</figcaption>
 </figure>
 
 Only the column head and/or the leftmost row cell carry style markdown, this is then extended over the whole grid. Styles can only be applied to whole columns or rows.
 
 ```omx
-sheet Drinks
+=sheet Drinks
 
 Item  : String[wrap]
+Price : Decimal
 
 | **Item**     | _Qty_        | ## **Price** | ^ Net |
 | :----------- | :----------: | :----------- | ----- |
 | Tea          | 3            | 4.50         | *     |
 | **Coffee**   | 2            | 7.25         | *     |
-| _Mugs_       | 6            | 9            | *     |
+| _Mugs_       | 6            | 9.0          | *     |
 | ## **Total** | 11           | 20.75        | *     |
 
 Net := Qty * Price
+
+=end sheet
 ```
 
 - `Alignment` is the colons of the rule line: `:---` left, `:---:` centre, `---:` right.
@@ -1040,7 +1061,7 @@ Net := Qty * Price
 
 A `rollup(keys) |> agg(...)` is a sheet of blocks made for you: a head row for each group, the groups inside it, and a summary row of the aggregates at the foot. In the app its keys are shown as one column, each row naming only its own level, and a summary is marked with a `Σ`.
 
-**In the app.** The style bar reads, left to right: `↶` `↷` for undo and redo, then `B`, `I`, `H` (heading level), `Σ` (summary), `☰` alignment, `⇔` width and `→` wrap, which are written to the file, and then `❄` and `⊘`, which are not. `✕` clears all styles from the selection.
+**In the app.** The style bar reads, left to right: `↶` `↷` for undo and redo, then `B`, `I`, `H` (heading level), `Σ` (summary), `☰` alignment, `⇔` width and `→` wrap, which are written to the file, and then `❄` and `⊘`, which are not. `✕` clears all styles from the selection. In a narrow window all but undo and redo are in a box under the `⋯` button.
 
 - `B`, `I`, `H` and `Σ` need whole rows or columns selected; on a block of cells the footer says so. `✕` clears the selection's styles, and its column width, after asking.
 - `❄` freezes the rows above and the columns to the left of the selected cell, so that they stay in view as the rest scrolls.
@@ -1048,6 +1069,97 @@ A `rollup(keys) |> agg(...)` is a sheet of blocks made for you: a head row for e
 - `Carets` on a block's head fold it away. The corner buttons `0 1 2` open every block down to that depth. A block is drawn as a box, the outermost in a full line and the block inside it fainter, and never more than two levels.
 
 Folding, hiding and freezing belong to the reader's view. They are not kept in the file, and hidden cells still calculate.
+
+</details>
+
+<details class="sec" id="s14" markdown="1">
+<summary><h2 id="notes">Notes</h2></summary>
+
+A note is Markdown text that belongs to the file, a sheet, a column, a row or a cell. It is kept in the `.omx` file, so the explanation travels with the data and shows in a diff.
+
+<figure class="shot">
+<img src="/assets/images/notes.png" alt="The Orders sheet in the app with the notes pane at its left showing the sheet's note, a dot on the Qty column head and on the price of Coffee, and that cell's note, A special price, pinned over the sheet.">
+<figcaption>The notes pane with the note of the Orders sheet, dots on a column and a cell that have notes, and the cell's note pinned. The source is below.</figcaption>
+</figure>
+
+```omx
+=note Start at [the orders](#Orders) or [the stock](#Stock).
+
+=note[Orders]
+
+Orders for a **small** shop.
+
+- a note is Markdown
+- it belongs to what it names, wherever it is written
+- a link can go to [a sheet](#Stock), [a column](#Orders.Qty), [a row](#Orders[;2]) or [a cell](#Orders[Price;1])
+- external [links](https://omasheet.org) too
+
+=end note
+
+=note[Orders.Qty] Units sold, taken from [what is left](#Stock.Left)
+
+=note[Orders[Price;1]] A *special* price
+
+=sheet Orders
+
+| Item   | Qty | Price | Net |
+| ------ | --- | ----- | --- |
+| Tea    | 3   | 4.50  | *   |
+| Coffee | 2   | 7.25  | *   |
+| Mugs   | 6   | 9     | *   |
+
+Net := Qty * Price
+
+=end sheet
+
+=note[Stock]
+
+What is **left** on the shelves.
+
+- counted on Monday
+- sold on Tuesday
+
+See also [the tea order](#Orders[Item;0]).
+
+=end note
+
+=note[Stock.Left] Units in the shop
+
+=note[Stock[Item;1]] Count again: the box was open, though [only 2 were sold](#Orders[Qty;1])
+
+=sheet Stock
+
+| Item   | Left |
+| ------ | ---- |
+| Tea    | 12   |
+| Coffee | 4    |
+| Mugs   | 30   |
+
+=end sheet
+```
+
+| Written | A note about |
+|---|---|
+| `=note` | the file, and there may be as many as you like |
+| `=note[Orders]` | a sheet or a view |
+| `=note[Orders.Qty]` | a column |
+| `=note[Orders[;1]]` | a row |
+| `=note[Orders[Price;1]]` | a cell |
+
+- A note is a block ending in `=end note`, or one line with the text after the brackets. A blank line in a block starts a new paragraph.
+- A sheet, column, row or cell has one note. A second with the same brackets is an error.
+- A note is tied to what it names, not to where it is written. It follows its sheet when the sheet moves.
+- A link `[text](#Target)` goes to a place in the file, written as between the brackets: `#Orders`, `#Orders.Qty`, `#Orders[;1]` or `#Orders[Price;1]`, with no spaces. It works in a cell too. A note's links follow renamed sheets and columns and inserted or deleted rows, and `lint` warns of a link to nothing.
+- A note does not calculate.
+
+**In the app.** The notes icon at the left of the file name shows the notes pane, with the note of the sheet you are on.
+
+- The three pictures at the top left of the pane put it at the left of the grid, above it or below it. Drag its edge to change its size, or drag it right in to close it.
+- The pencil in a note's head, or a double click, edits it as text. The eye, Ctrl+Enter or leaving the text keeps the change, and Esc drops it.
+- While the pane is open, a column, row or cell with a note has a dot in its top left corner, and shows the note when the pointer is on it.
+- `Note…` in the right-click menu pins a note for the selection over the sheet, until its cross is pressed. Select all for the sheet's note. Emptying a note takes it out of the file.
+
+**Outside the app.** A report shows a sheet's note above its table and the others under it. An XLSX export writes them as cell notes. CSV, JSON and Parquet hold values only, and say that notes were left out. `omasheet print --notes` prints them after the sheets.
 
 </details>
 
@@ -1063,7 +1175,7 @@ Passengers
   |> select(Name, Age)
   |> head(5)
 
-sheet ByClass := Passengers
+=sheet ByClass := Passengers
   |> group_by(Pclass)
   |> agg(Aboard := Name.len(),
          MeanFare := Fare.mean())
@@ -1079,11 +1191,13 @@ sheet ByClass := Passengers
 A **view** reads its rows from a Parquet or CSV file instead of the `.omx`, so the data stays where it is and the file holds only the schema and the formulas:
 
 ```omx
-view Sales := dataframe['data/sales.parquet']
+=view Sales := dataframe['data/sales.parquet']
 
 Month   : String
 Revenue : Integer
 Profit := Revenue - Cost
+
+=end view
 ```
 
 The file is scanned lazily, never read into memory whole, and a formula column is calculated in one step over the whole column.
@@ -1134,9 +1248,9 @@ A duration is compared with another, `* > PT1H` or `* < PT90M`; a quantity of ti
 A plot is declared in the file, just as a sheet is, and reads a sheet. It is plain text too, so it travels with the file and shows in a diff.
 
 ```omx
-sheet Gravity
+=sheet Gravity[general]
 
-G : Acceleration[m.s^-2]
+G : Acceleration
 
 | Lab        | G          |
 | ---------- | ---------- |
@@ -1146,15 +1260,20 @@ G : Acceleration[m.s^-2]
 | Boulder    | 9.8010(60) |
 | Tokyo      | 9.7981(27) |
 
+=end sheet
+
 // A value with an uncertainty: a body of one standard deviation and a
 // wick of two.
-plot Labs
+=plot Labs
+
 type: candle
 data: Gravity
 title: Local gravity g (m/s²) by lab
+
+=end plot
 ```
 
-`plot Name` is followed by `key: value` lines up to the next blank line. Only `type` is required. The plot may come before or after its sheet, and its name must not be that of a sheet, a constant or another plot.
+A plot is written between `=plot Name` and `=end plot`, as `key: value` lines. Only `type` is required. The plot may come before or after its sheet, and its name must not be that of a sheet, a constant or another plot.
 
 - `type` is one of `line`, `bar`, `pie`, `candle`, `scatter`, `area`, `stacked`, `step`, `histogram`, `box`, `heatmap`, `waterfall`, `bubble`, `donut`, `hbar`, `hstacked` or `contour`.
 - `data` is a sheet by name, or one piped through stages, as in `Readings |> select(Time, Value, Limit)`. To plot a grouping or a join, plot the sheet that holds it by name.
@@ -1193,7 +1312,7 @@ title: Local gravity g (m/s²) by lab
 A `contour` plot takes points from a `GPS` column as `x`, and one column of numbers or quantities as `y`. With no `y`, it uses the altitude of the points.
 
 ```omx
-sheet Survey
+=sheet Survey
 
 Where : GPS_PointXYZ
 Height : Length[m; .0f]
@@ -1207,7 +1326,10 @@ Height : Length[m; .0f]
 
 Height := Where.alt()
 
-plot Heights
+=end sheet
+
+=plot Heights
+
 type: contour
 data: Survey
 x: Where
@@ -1216,6 +1338,8 @@ title: Heights of Scotland, m
 width: 560
 height: 640
 map: outline mono muted
+
+=end plot
 ```
 
 - `levels`, 2 to 30, is about how many lines there are (8 if left out). They fall on round numbers.
@@ -1231,6 +1355,7 @@ map: outline mono muted
 - `+ Plot` in the footer makes a plot: a name, a kind and the data, which is the sheet on view to begin with.
 - `⚙` at the top right of the pane opens its settings: the `type` as tiles of pictures (a kind the data does not suit is dimmed, and says why), the `data` expression, the columns as chips (one for `x` and any number ticked for `y`), the other options, and the `palette`. A field takes its change when Enter is pressed or it is left.
 - A double-click on a plot's tab renames it, and **Delete Plot**, at the foot of the settings, deletes it after asking. The settings stand beside the plot or under it, as you choose.
+- On a contour plot the wheel zooms about the pointer, a drag moves it and a double click shows it whole again. A slider and `Fit` at the top right zoom about the middle. The view is not saved.
 - For a contour, the settings also have **Shaded** or **Lines**, `levels`, and the **Background**: Off, Outline or Detail.
 - `F7` steps round the plots and the plot settings, and `Esc` steps back.
 
@@ -1262,6 +1387,7 @@ omasheet render report.md --html -o report.html
 
 - `files:` names the `.omx` files. A fenced `omx` block is a file too, so a sheet can sit inside the document.
 - `{{ expression }}` is replaced by its value, and a sheet becomes a Markdown table.
+- A sheet's note is shown above its table, and its other notes under it. See <a href="#notes">Notes</a>.
 - `{{ Name }}`, where `Name` is a plot, is replaced by its SVG, in the page itself with no other files. See <a href="#plots">Plots</a>.
 - A tool that does not know Omasheet shows the braces as they are, so a report stays readable on GitHub.
 - `--now` and `--seed` fix `today()` and `rand()`, so a rebuilt report can be compared with the last one. Run `render` as part of a build to keep a report fresh.
@@ -1284,6 +1410,7 @@ Everything the app does is available on the command line. `omasheet` with no com
 | `omasheet import file.xlsx` | write an XLSX Workbook, CSV, JSON or Parquet file as an `.omx` |
 | `omasheet export file.omx --xlsx` | write the calculated sheets as XLSX, `--csv`, `--json` or `--parquet` |
 | `omasheet render report.md` | render a Markdown report with its files calculated |
+| `omasheet filetypes` | on Linux, say what `.omx` and `.parquet` files open with; `omasheet filetypes register --parquet` makes them open with Omasheet |
 | `omasheet theme load` | on Omarchy, print the theme in use as a sheet of its colors |
 | `omasheet theme apply file.omx --name NAME` | on Omarchy, make a sheet's `Role` and `Tint` columns a new theme and put it in use |
 
@@ -1306,6 +1433,7 @@ These work on `print`, `eval`, `import`, `export` and `render`:
 | `--seed 7` | fix what `rand`, `roll` and `pick` give, so a run can be repeated |
 | `--zone Europe/London` | stand in for this machine's time zone |
 | `--locale` | show dates and times as this machine's locale writes them |
+| `--notes` | on `print`, show the notes after the sheets |
 
 `lint` reports every mistake at once, with its line and, usually, a `help:` line saying what to write instead. `eval` reads the expression from standard input when none is given.
 
@@ -1334,6 +1462,7 @@ omasheet export budget.omx --parquet --meta    # keep the formulas in the Parque
 
 - **Import** prints the file it makes, and reports anything that was changed or left behind. `-o FILE` writes it instead.
 - **Export** writes beside the file: `budget.omx` becomes `budget.xlsx`, `budget.csv`, `budget.json` or `budget.parquet`. `-o FILE` writes it elsewhere, and `--sheet NAME` exports one sheet.
+- **Notes** are written to XLSX as cell notes. CSV, JSON and Parquet leave them out, and say so.
 - **GPS points** are written to Parquet as GeoParquet, and read from it.
 - **CSV and Parquet hold one sheet**, so a file with several is written as `budget.Sales.csv`, and so on.
 - **Parquet and formulas.** `--meta` keeps the file's formulas, constants and functions in the Parquet's metadata, so importing it gives them back. `--decimal` writes a `Fraction` column as the nearest `Float64`.
@@ -1387,6 +1516,7 @@ F1                   Functions help
 F2                   Edit
 F3                   View source
 F4                   Column sort, filter & settings
+F5                   Fix / Clear type
 F6                   Style bar
 F7                   Plot pane
 F11                  Fullscreen
@@ -1396,6 +1526,8 @@ In a formula, text is in 'single quotes'
 Text is Markdown unless in "double quotes"
 A column's filter: * is the cell, as 0 < * <= 10
 ```
+
+If another program changes the file you have open, the app asks: `R` to reload it, `K` to keep what you have, or `S` to save yours under another name if it has unsaved changes.
 
 A `view` sheet is read-only, and the app says so if you try to type in it.
 
