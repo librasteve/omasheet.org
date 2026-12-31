@@ -26,7 +26,7 @@ What to look at:
 - `Right-click` the head for `Set type…`, `Set unit…` and `Set format…`, described in <a href="#types">Types</a>, <a href="#units">Units</a> and <a href="#formats">Formats</a>.
 - `Style bar` sits beside the formula box: undo and redo, bold, italic, heading level, alignment, width, freeze and hide. See <a href="#styles">Styles</a>.
 - `Notes icon`, left of the file name, shows the notes pane. See <a href="#notes">Notes</a>.
-- `Footer` has a tab for each sheet, and four buttons on the right: <img src="/assets/images/plots-glyph.png" alt="the plots button" style="display:inline;height:1.4em;margin:0 .1em;vertical-align:middle;border:0;border-radius:4px;box-shadow:none"> shows the plot pane (see <a href="#plots">Plots</a>), `fn()` lists the functions, `</>` shows the source of the whole file, and `?` lists the keyboard shortcuts.
+- `Footer` has a tab for each sheet, and five buttons on the right: <img src="/assets/images/plots-glyph.png" alt="the plots button" style="display:inline;height:1.4em;margin:0 .1em;vertical-align:middle;border:0;border-radius:4px;box-shadow:none"> shows the plot pane (see <a href="#plots">Plots</a>), <img src="/assets/images/report-glyph.svg" alt="the report button" style="display:inline;height:1.4em;margin:0 .1em;vertical-align:middle;border:0;border-radius:4px;box-shadow:none"> shows the file's report (see <a href="#reports">Reports</a>), `fn()` lists the functions, `</>` shows the source of the whole file, and `?` lists the keyboard shortcuts.
 
 </details>
 
@@ -97,6 +97,7 @@ Odd := 1, 3 ... Inf
 - **Conditionals.** A comparison, `==  !=  <  >  <=  >=` or `in`, gives `true` or `false`, and `and`, `or`, `xor` and `not` join them: `Beats_50ms := Cold <= Target`, `Ok := Margin > 10% and Cost < Budget`. A condition also picks rows, `Sales[; Revenue > 100]`.
 - **`if … then … else`** is an expression of its own, so it can sit anywhere a value can, and it nests: `Label := if Margin > 20% then 'good' else if Margin > 5% then 'ok' else 'thin'`. `c ?? a !! b` is `if c then a else b`. 
 - `a xx n` **repeats** `a` `n` times and `a ++ b` **joins** two vectors: `[1, 2] xx 2` is `[1, 2, 1, 2]`.
+- **Factorial.** `n!`, or `factorial(n)`, is the product of 1 to a whole number `n`, with `0!` being 1, and `n` is at most 1000.
 - **Rounding.** A tie goes to the even digit, so `round(2.5)` is `2` and `round(3.5)` is `4`, for every type of number. `round_ties_away(x)` takes a tie away from zero.
 - `x.split()` gives the **parts** of a value as a vector, and `join('Type', …)` makes a value from them: a `GPS` point, `Complex`, `Datetime`, `Fraction`, `Quantity` or `Color`. `'a,b'.split(',')` splits text.
 - A string in backticks is a template, `` `{Name} owes {Total.fmt('.2f')}` ``: each `{}` holds an expression, and its value is written into the text.
@@ -117,7 +118,7 @@ The `pipe` operator `|>` is great for queries - see [Sort, Filter &amp; Query](#
 | GPS point | `<-0.1278,51.5074>`, longitude first |
 | list, range | `[1, 2, 3]`, `1..5`, `^n` |
 
-From loosest to tightest: `|>`, `or`, `xor`, `and`, `not`, `//`, comparisons, ranges, `+ -`, `* / %`, negation, `**` (power), the uncertainty sign in `10 ± 0.1`, then `[ ]` and `.`. `**` runs right to left, so `2 ** 3 ** 2` is `2 ** 9`, and `±` binds tighter than `**`, so `10 ± 0.1 ** 2` is `(10 ± 0.1) ** 2`.
+From loosest to tightest: `|>`, `or`, `xor`, `and`, `not`, `//`, comparisons, ranges, `+ -`, `* / %`, negation, `**` (power), the uncertainty sign in `10 ± 0.1`, factorial `!`, then `[ ]` and `.`. `**` runs right to left, so `2 ** 3 ** 2` is `2 ** 9`, and `±` binds tighter than `**`, so `10 ± 0.1 ** 2` is `(10 ± 0.1) ** 2`.
 
 </details>
 
@@ -141,6 +142,7 @@ The `fn()` button at the foot of the app lists every function. A function is cal
 | Showing a value | `fmt('.2f')` gives a value as text in a format |
 | Chance | `rand roll pick`. `--seed 7` makes a run repeatable |
 | Among a column | `is_unique is_duplicated is_first_distinct is_last_distinct` |
+| Factorial | `n!` or `factorial(n)` |
 | Maths | `abs round round_ties_away floor ceil sqrt exp ln log10 log2 sin cos tan arcsinh arccosh arctanh` and more, and the constants `pi tau e phi c planck hbar kB NA R` |
 | Complex | `re im conj arg sign` |
 | Converting | `Integer Decimal Percent Float String Boolean Date Clock Datetime Duration Time Color GPS`, or `cast(x, Integer)` |
@@ -316,6 +318,7 @@ A number followed at once by an SI unit, with no space, is a quantity: `5kg`, `3
 error: cannot add kg and m: they measure Mass and Length
 ```
 
+- **Computing** units are `tok` (token), `flop` (floating point operation), `op` (any other operation), `px` (pixel) and `loc` (line of code). Each is counted apart, so adding tokens to flops is an error.
 - A **sum** converts its right side to the unit of the left, so `300g + 5kg` is `5300g`.
 - A **product or quotient** combines the units, and where they cancel the answer is a plain number: `6m / 3cm` is `200`.
 - A unit of more than one term is joined with `.`, each term with an optional `^` exponent: `kg.m^2.s^-2`. All the SI prefixes work, from `q` to `Q`, and so do the metric non-SI units such as `l`, `t`, `h`, `bar` and `eV`.
@@ -345,6 +348,18 @@ b | Data (bit)
 B | Data (byte)
 b.s^-1 | DataRate
 b.m^-2 | DataDensity
+
+== Computing
+tok | Tokens
+tok.s^-1 | TokenRate
+flop | Flops
+FLOPS | FlopRate
+op | Operations
+OPS | OperationRate
+IOPS | OperationRate (I/O per second)
+px | Pixels
+loc | Lines
+loc.s^-1 | LineRate
 
 == Angle
 rad | Angle (radian)
@@ -1366,7 +1381,31 @@ map: outline mono muted
 <details class="sec" id="s9" markdown="1">
 <summary><h2 id="reports">Reports</h2></summary>
 
-A report is a Markdown document with a sheet inside it. The numbers in the prose are worked out from the data, so the explanation and the calculation live in one file that can be reviewed and diffed.
+A report is Markdown with sheets behind it. The numbers in the prose are worked out from the data, so the explanation and the calculation can be reviewed and diffed together.
+
+**In the file.** The simplest report is in the `.omx` file it is about, between `=report` and `=end report`. A file holds one, best kept at the end. It reads the file it is in, so it needs no `files:` and no `omx` fences.
+
+```omx
+=report
+
+# Opening a big file
+
+The CSV of {{ Benchmark.FileSize[0] }} takes {{ Benchmark.Cold[0] }} cold,
+over the {{ Target }} target.
+
+{{ Benchmark |> select(Run, Warm, Cold, Change) }}
+
+=end report
+```
+
+```sh
+omasheet render benchmark.omx                      # Markdown, with the values in place
+omasheet render benchmark.omx --html -o report.html
+```
+
+**In the app.** The report button in the footer shows the report in a pane at the far right, beside the plots if they are open, drawn again as the file changes. The pencil at its top edits the Markdown and the eye shows the page again. `Save` writes it as Markdown (with the values filled in), a web page or a PDF, and `Open` shows it in the browser. The pane needs Qt's web view (`qt6-webview`); without it the browser shows the report.
+
+**A document of its own.** A report may also be a `.md` file, rendered the same way, for prose that draws on several files or that carries its own sheets.
 
 ````markdown
 ---
@@ -1376,14 +1415,7 @@ files: [benchmark.omx]
 
 The CSV of {{ Benchmark.FileSize[0] }} takes {{ Benchmark.Cold[0] }} cold,
 over the {{ Target }} target.
-
-{{ Benchmark |> select(Run, Warm, Cold, Change) }}
 ````
-
-```sh
-omasheet render report.md                       # Markdown, with the values in place
-omasheet render report.md --html -o report.html
-```
 
 - `files:` names the `.omx` files. A fenced `omx` block is a file too, so a sheet can sit inside the document.
 - `{{ expression }}` is replaced by its value, and a sheet becomes a Markdown table.
@@ -1391,6 +1423,32 @@ omasheet render report.md --html -o report.html
 - `{{ Name }}`, where `Name` is a plot, is replaced by its SVG, in the page itself with no other files. See <a href="#plots">Plots</a>.
 - A tool that does not know Omasheet shows the braces as they are, so a report stays readable on GitHub.
 - `--now` and `--seed` fix `today()` and `rand()`, so a rebuilt report can be compared with the last one. Run `render` as part of a build to keep a report fresh.
+
+</details>
+
+<details class="sec" id="s15" markdown="1">
+<summary><h2 id="prompts">Prompts</h2></summary>
+
+A prompt says what you want an AI to build, or build again, at a place in the file. It is written as a note is, with `=prompt` and `=end prompt`, and the same brackets say what it is for: the file, a sheet, a column, a row or a cell.
+
+```omx
+=prompt[Planets]
+
+The eight planets in order from the Sun, with mass, radius and a computed density.
+
+=end prompt
+
+=prompt[Planets.Note] One surprising fact about each planet, under ten words
+```
+
+Omasheet has no AI of its own. With the [Omasheet skill](https://github.com/librasteve/omasheet/blob/main/docs/ai-agents.md) loaded, ask your agent, not your shell, to `omasheet run file.omx`, or `omasheet run file.omx, Planets` for one place and what is inside it. It reads the prompts, writes the results in place and checks the file.
+
+- A bare `=prompt` is for the whole file. A sheet, column, row or cell has one prompt; bare ones may be any number. A one-liner takes no `=end prompt`.
+- A prompt may name something the file does not have yet, to have it built.
+- `omasheet prompts file.omx` prints the prompts in the order to apply them.
+- The prompts stay in the file, so you can run them again. The results come from a model, so two runs may differ: read what changed.
+- Before running the prompts in a file someone else wrote, read them.
+- A prompt does not calculate and is not shown by a report or an export. In the app it follows renames and inserted or deleted rows, as a note does.
 
 </details>
 
@@ -1410,6 +1468,9 @@ Everything the app does is available on the command line. `omasheet` with no com
 | `omasheet import file.xlsx` | write an XLSX Workbook, CSV, JSON or Parquet file as an `.omx` |
 | `omasheet export file.omx --xlsx` | write the calculated sheets as XLSX, `--csv`, `--json` or `--parquet` |
 | `omasheet render report.md` | render a Markdown report with its files calculated |
+| `omasheet render file.omx` | render the report kept in a file |
+| `omasheet code file.omx` | print the code kept in a file's notes |
+| `omasheet prompts file.omx` | print the file's prompts for an AI |
 | `omasheet filetypes` | on Linux, say what `.omx` and `.parquet` files open with; `omasheet filetypes register --parquet` makes them open with Omasheet |
 | `omasheet theme load` | on Omarchy, print the theme in use as a sheet of its colors |
 | `omasheet theme apply file.omx --name NAME` | on Omarchy, make a sheet's `Role` and `Tint` columns a new theme and put it in use |
@@ -1442,7 +1503,7 @@ These work on `print`, `eval`, `import`, `export` and `render`:
 <details markdown="1">
 <summary>Working with AI agents</summary>
 
-An `.omx` file is readable text with typed columns and one formula per column, so an agent can write, lint and check it. Omasheet ships an agent skill that teaches the loop: write the text, `lint` it, `print` it and read the result, and spot-check a number with `eval`. An agent should not report a file as working until `print` has run clean.
+An `.omx` file is readable text with typed columns and one formula per column, so an agent can write, lint and check it. Omasheet ships an agent skill that teaches the loop: write the text, `lint` it, `print` it and read the result, and spot-check a number with `eval`. An agent should not report a file as working until `print` has run clean. To have an agent build from instructions kept in the file, see <a href="#prompts">Prompts</a>.
 
 </details>
 
@@ -1467,7 +1528,7 @@ omasheet export budget.omx --parquet --meta    # keep the formulas in the Parque
 - **CSV and Parquet hold one sheet**, so a file with several is written as `budget.Sales.csv`, and so on.
 - **Parquet and formulas.** `--meta` keeps the file's formulas, constants and functions in the Parquet's metadata, so importing it gives them back. `--decimal` writes a `Fraction` column as the nearest `Float64`.
 - **Big files.** A Parquet or CSV file can be a read-only `view`, so the data stays where it is. See Sort, Filter &amp; Query.
-- **Markdown reports.** `omasheet render` turns a Markdown document with `{{ }}` values into Markdown or a full HTML page. See Reports.
+- **Markdown reports.** `omasheet render` turns a Markdown document with `{{ }}` values, or the report in an `.omx` file, into Markdown or a full HTML page. See Reports.
 
 </details>
 
