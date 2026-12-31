@@ -1,0 +1,775 @@
+=note Monthly energy statement analysis, version 3. A script kept in these notes reads the PDF statements straight into the `Statements` and `Months` sheets; nothing from a statement is typed here. The history before October 2026 is made up.
+
+=note
+
+## Setup
+
+The script that fills this file is kept in these notes and nowhere else, so the file carries the means to update itself. To add a statement, run `omasheet code energy.omx | .venv/bin/python - path/to/statement.pdf` in this folder; `pdfplumber` must be installed in `.venv`. This first part is its description and imports.
+
+```python
+"""Read EDF statement PDFs straight into the sheets of energy.omx.
+
+    omasheet code energy.omx | .venv/bin/python - path/to/statement.pdf
+
+The Statements sheet gets a row for each fuel of each statement, and the Months
+sheet a row for each month. Reading the same statement again replaces its rows.
+This script is kept only in the notes of energy.omx. Run it from there, in the
+folder that holds energy.omx, as above.
+"""
+import calendar
+import re
+import statistics
+import sys
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import pdfplumber
+
+SHEET = Path("energy.omx")
+
+
+```
+
+=end note
+
+const Vat = 0.05
+const Unusual = 0.25
+
+// Is a within a penny of b?
+fn Near(a, b) = abs(a - b) <= 0.011
+
+// A difference as a signed percentage, for reading.
+fn Change(now, usual) = (now / usual - 1).Percent()
+
+// What a statement billed for a fuel.
+fn Billed(ref, fuel) = Statements[Total; Statements.BillRef == ref and Statements.Fuel == fuel].sum()
+
+// The uncorrected cost of all the months on one statement.
+fn RawElec(ref) = History[ElecRaw; History.Ref == ref].sum()
+
+// The same for gas.
+fn RawGas(ref) = History[GasRaw; History.Ref == ref].sum()
+
+=note[Statements]
+
+## Reading the PDF
+
+One row for each fuel of each statement, written by the script. This part of it reads the PDF.
+
+```python
+# ---- reading ----
+
+def columns(pdf_path):
+    """The text of each half of each page, so the two columns don't interleave."""
+    with pdfplumber.open(pdf_path) as pdf:
+        halves = []
+        for number, page in enumerate(pdf.pages):
+            split = 300 if number == 2 else 322  # the gap between columns, in points
+            halves.append([page.crop((0, 0, split, page.height)).extract_text(),
+                           page.crop((split, 0, page.width, page.height)).extract_text()])
+        everything = "\n".join(p.extract_text() for p in pdf.pages)
+    return halves, everything
+
+
+def find(pattern, text):
+    """The first match of the pattern; stop with a clear message if there is none."""
+    match = re.search(pattern, text, re.S)
+    if not match:
+        sys.exit(f"could not find {pattern!r}: has the statement layout changed?")
+    return match.group(1).replace(",", "")
+
+
+def to_date(text):
+    """'1 October 2026', '30 Sept. 2026' or '3 Aug. 2026' as a date."""
+    day, month, year = text.replace(".", "").split()
+    return datetime.strptime(f"{day} {month[:3]} {year}", "%d %b %Y").date()
+
+
+def parse_statement(pdf_path):
+    """Everything the sheet needs from one statement: a dict for each fuel."""
+    halves, everything = columns(pdf_path)
+    (summary, outlook), (charges, tariff), (_, small_print) = halves
+    period = re.search(r"Electricity (\d+ \w+\.? \d{4}) - (\d+ \w+\.? \d{4})", summary)
+    paid = re.findall(r"^(\d+ \w+\.? \d{4}) £([\d,.]+)$", summary.split("Payments")[1], re.M)
+    paid = sorted((to_date(d), float(a.replace(",", ""))) for d, a in paid)
+    annual_kwh = re.findall(r"annual usage\*? (\d+) kWh", tariff)
+    common = dict(
+        BillDate=to_date(find(r"\((\d+ \w+ \d{4})\)", everything)),
+        BillRef=find(r"Bill reference: (\d+)", everything),
+        File=Path(pdf_path).name,
+        Start=to_date(period[1]),
+        End=to_date(period[2]),
+        LastBalance=money(r"last bill £([\d,.]+) (credit|debit)", summary),
+        NewBalance=money(r"new balance £([\d,.]+) (credit|debit)", summary),
+        Payment=paid[-1][1],
+        PaidTotal=round(sum(a for _, a in paid), 2),
+        Payments=paid,  # used to fill Months, not a column of its own
+        SmallPrintElecVat=float(find(r"VAT at (\d+)% on electricity", " ".join(small_print.split()))) / 100,
+    )
+    elec, gas = charges.split("Meter point reference")
+    fuels = []
+    for order, (fuel, part) in enumerate((("Electricity", elec), ("Gas", gas))):
+        readings = re.findall(r"(\d+\.\d{4}) (Customer|Estimated) reading", part)
+        factor, volume, calorific = 1.0, 1.0, 1.0
+        if fuel == "Gas":
+            sum_ = re.search(r"[\d.]+ × ([\d.]+) × ([\d.]+) × ([\d.]+)\D*÷ 3\.6", everything)
+            factor, volume, calorific = (float(x) for x in sum_.groups())
+        fuels.append(common | dict(
+            Fuel=fuel,
+            FromRead=float(readings[0][0]),
+            ToRead=float(readings[1][0]),
+            Reading=readings[1][1],
+            UnitFactor=factor,
+            VolumeFactor=volume,
+            Calorific=calorific,
+            Kwh=float(find(r"([\d.]+) kWh @", part)),
+            PKwh=float(find(r"([\d.]+)p/kWh", part)),
+            ScPDay=float(find(r"days @ ([\d.]+)p/day", part)),
+            Days=int(find(r"(\d+) days @", part)),
+            Energy=float(find(r"kWh @ £([\d,.]+)", part)),
+            Standing=float(find(r"p/day £([\d,.]+)", part)),
+            Subtotal=float(find(r"before VAT £([\d,.]+)", part)),
+            VatPaid=float(find(r"VAT @ \d+% £([\d,.]+)", part)),
+            Total=float(find(r"charges for this period £([\d,.]+)", part)),
+            LastYearKwh=float(find(r"estimated you used ([\d.]+) kWh", part)),
+            EstKwh=int(annual_kwh[order]),
+            EstCost=float(find(rf"£([\d,.]+) a year for {fuel.lower()}", outlook)),
+        ))
+    return fuels
+
+
+def money(pattern, text):
+    """A balance, positive for credit and negative for money owed."""
+    match = re.search(pattern, text)
+    if not match:
+        sys.exit(f"could not find {pattern!r}: has the statement layout changed?")
+    amount = float(match[1].replace(",", ""))
+    return amount if match[2] == "credit" else -amount
+
+
+```
+
+=end note
+
+=sheet Statements
+
+BillDate : Date
+BillRef : Integer
+File : String
+Start : Date
+End : Date
+LastBalance : Decimal
+NewBalance : Decimal
+Payment : Decimal
+PaidTotal : Decimal
+SmallPrintElecVat : Decimal
+Fuel : String
+FromRead : Decimal
+ToRead : Decimal
+Reading : String
+UnitFactor : Decimal
+VolumeFactor : Decimal
+Calorific : Decimal
+Kwh : Decimal
+PKwh : Decimal
+ScPDay : Decimal
+Days : Integer
+Energy : Decimal
+Standing : Decimal
+Subtotal : Decimal
+VatPaid : Decimal
+Total : Decimal
+LastYearKwh : Decimal
+EstKwh : Integer
+EstCost : Decimal
+
+| BillDate   | BillRef   | File                                | Start      | End        | LastBalance | NewBalance | Payment | PaidTotal | SmallPrintElecVat | Fuel        | FromRead | ToRead     | Reading   | UnitFactor | VolumeFactor | Calorific | Kwh    | PKwh   | ScPDay | Days | Energy | Standing | Subtotal | VatPaid | Total  | LastYearKwh | EstKwh | EstCost |
+| ---------- | --------- | ----------------------------------- | ---------- | ---------- | ----------- | ---------- | ------- | --------- | ----------------- | ----------- | -------- | ---------- | --------- | ---------- | ------------ | --------- | ------ | ------ | ------ | ---- | ------ | -------- | -------- | ------- | ------ | ----------- | ------ | ------- |
+| 2027-01-01 | 110362817 | edf-energy-statement-2027-01-01.pdf | 2026-09-30 | 2026-12-30 | 139.7       | 424.5      | 214.87  | 644.61    | 0.0               | Electricity | 65245.0  | 66012.8009 | Estimated | 1.0        | 1.0          | 1.0       | 767.8  | 22.283 | 47.336 | 92   | 171.09 | 43.55    | 214.64   | 10.73   | 225.37 | 1491.48     | 3595   | 973.85  |
+| 2027-01-01 | 110362817 | edf-energy-statement-2027-01-01.pdf | 2026-09-30 | 2026-12-30 | 139.7       | 424.5      | 214.87  | 644.61    | 0.0               | Gas         | 4136.0   | 4187.6555  | Estimated | 2.83       | 1.02264      | 38.0      | 1578.0 | 6.237  | 32.197 | 92   | 98.42  | 29.62    | 128.04   | 6.4     | 134.44 | 2721.02     | 23075  | 1634.54 |
+
+=end sheet
+
+const Latest = Statements.BillDate.max()
+
+=note[Bill] The latest statement.
+
+=sheet Bill := Statements |> filter(BillDate == Latest)
+
+const LatestRef = Bill[BillRef; 0]
+const NewBalance = Bill[NewBalance; 0]
+const LastBalance = Bill[LastBalance; 0]
+const Payment = Bill[Payment; 0]
+
+=note[Checks] Each figure on the statement that can be worked out again. A penny of rounding is allowed.
+
+=sheet Checks
+
+Fuel     := Bill[Fuel; *]
+KwhRead  := if Bill[Fuel; *] == 'Gas' then (Bill[ToRead; *] - Bill[FromRead; *]) * Bill[UnitFactor; *] * Bill[VolumeFactor; *] * Bill[Calorific; *] / 3.6 else Bill[ToRead; *] - Bill[FromRead; *]
+Kwh      := abs(KwhRead - Bill[Kwh; *]) < 0.1
+Days     := Bill[End; *] == Bill[Start; *] + (Bill[Days; *] - 1)
+Energy   := Near(Bill[Kwh; *] * Bill[PKwh; *] / 100, Bill[Energy; *])
+Standing := Near(Bill[Days; *] * Bill[ScPDay; *] / 100, Bill[Standing; *])
+Subtotal := Near(Bill[Energy; *] + Bill[Standing; *], Bill[Subtotal; *])
+VatSum   := Near(Bill[Subtotal; *] * Vat, Bill[VatPaid; *])
+Total    := Near(Bill[Subtotal; *] + Bill[VatPaid; *], Bill[Total; *])
+Balance  := Near(Bill[LastBalance; *] + Bill[PaidTotal; *] - Bill.Total.sum(), Bill[NewBalance; *])
+
+=end sheet
+
+=note[Months]
+
+## Splitting into months
+
+One row for each month, written by the script. This part of it splits a statement into months.
+
+```python
+# ---- history ----
+
+def months_covered(start, end):
+    """[first of month, days] for a period; part months under 15 days join a neighbour."""
+    months = []
+    day = start
+    while day <= end:
+        first = day.replace(day=1)
+        if not months or months[-1][0] != first:
+            months.append([first, 0])
+        months[-1][1] += 1
+        day += timedelta(1)
+    if len(months) > 1 and months[0][1] < 15:
+        months[1][1] += months.pop(0)[1]
+    if len(months) > 1 and months[-1][1] < 15:
+        months[-2][1] += months.pop()[1]
+    return months
+
+
+def split_statement(fuels, history):
+    """Share a statement's usage between its months, as earlier years used it."""
+    bill, months = fuels[0], months_covered(fuels[0]["Start"], fuels[0]["End"])
+    rows = [dict(Month=str(m), Days=days, BillRef=bill["BillRef"], Paid=0.0) for m, days in months]
+    for fuel, short in zip(fuels, ("Elec", "Gas")):
+        weights = []
+        for month, days in months:
+            same = [float(r[f"{short}Kwh"]) for r in history
+                    if r["Month"][5:7] == f"{month.month:02d}" and r["Month"] < str(months[0][0])]
+            usual = statistics.median(same) if same else 1.0
+            weights.append(usual * days / calendar.monthrange(month.year, month.month)[1])
+        for row, weight in zip(rows, weights):
+            row[f"{short}Kwh"] = round(fuel["Kwh"] * weight / sum(weights), 1)
+            row[f"{short}P"] = fuel["PKwh"]
+            row[f"{short}Sc"] = fuel["ScPDay"]
+    for paid_on, amount in bill["Payments"]:
+        when = str(paid_on)
+        # its own month, or the closest one if it was paid outside the period
+        nearest = min(rows, key=lambda r: (r["Month"][:7] != when[:7],
+                                           abs((date.fromisoformat(when) - date.fromisoformat(r["Month"])).days)))
+        nearest["Paid"] += amount
+    for row in rows:
+        row["Paid"] = f"{row['Paid']:.2f}"
+    return rows
+
+
+```
+
+=end note
+
+=sheet Months
+
+Month : Date
+Days : Integer
+ElecKwh : Decimal
+GasKwh : Decimal
+ElecP : Decimal
+ElecSc : Decimal
+GasP : Decimal
+GasSc : Decimal
+Paid : Decimal
+BillRef : Integer
+
+| Month      | Days | ElecKwh | GasKwh | ElecP  | ElecSc | GasP  | GasSc  | Paid   | BillRef   |
+| ---------- | ---- | ------- | ------ | ------ | ------ | ----- | ------ | ------ | --------- |
+| 2023-01-01 | 31   | 468.4   | 4046.7 | 34.0   | 53.0   | 10.3  | 29.1   | 343.00 |           |
+| 2023-02-01 | 28   | 390.0   | 3676.8 | 34.0   | 53.0   | 10.3  | 29.1   | 343.00 |           |
+| 2023-03-01 | 31   | 386.9   | 3397.0 | 34.0   | 53.0   | 10.3  | 29.1   | 343.00 |           |
+| 2023-04-01 | 30   | 349.2   | 2042.2 | 34.0   | 53.0   | 10.3  | 29.1   | 343.00 |           |
+| 2023-05-01 | 31   | 291.7   | 1072.0 | 34.0   | 53.0   | 10.3  | 29.1   | 343.00 |           |
+| 2023-06-01 | 30   | 265.3   | 638.0  | 34.0   | 53.0   | 10.3  | 29.1   | 343.00 |           |
+| 2023-07-01 | 31   | 260.1   | 488.5  | 30.1   | 52.97  | 7.51  | 29.11  | 343.00 |           |
+| 2023-08-01 | 31   | 277.1   | 513.2  | 30.1   | 52.97  | 7.51  | 29.11  | 343.00 |           |
+| 2023-09-01 | 30   | 306.2   | 774.6  | 30.1   | 52.97  | 7.51  | 29.11  | 343.00 |           |
+| 2023-10-01 | 31   | 376.7   | 1661.7 | 30.1   | 52.97  | 7.51  | 29.11  | 343.00 |           |
+| 2023-11-01 | 30   | 411.2   | 3013.8 | 30.1   | 52.97  | 7.51  | 29.11  | 343.00 |           |
+| 2023-12-01 | 31   | 425.7   | 3397.8 | 30.1   | 52.97  | 7.51  | 29.11  | 343.00 |           |
+| 2024-01-01 | 31   | 454.4   | 4019.9 | 30.1   | 52.97  | 7.51  | 29.11  | 256.00 |           |
+| 2024-02-01 | 29   | 360.0   | 3425.1 | 30.1   | 52.97  | 7.51  | 29.11  | 256.00 |           |
+| 2024-03-01 | 31   | 367.9   | 3191.7 | 30.1   | 52.97  | 7.51  | 29.11  | 256.00 |           |
+| 2024-04-01 | 30   | 325.7   | 2123.2 | 24.5   | 60.1   | 6.04  | 31.43  | 256.00 |           |
+| 2024-05-01 | 31   | 277.5   | 1161.1 | 24.5   | 60.1   | 6.04  | 31.43  | 256.00 |           |
+| 2024-06-01 | 30   | 253.6   | 609.4  | 24.5   | 60.1   | 6.04  | 31.43  | 256.00 |           |
+| 2024-07-01 | 31   | 265.2   | 492.0  | 24.5   | 60.1   | 6.04  | 31.43  | 256.00 |           |
+| 2024-08-01 | 31   | 146.3   | 489.2  | 24.5   | 60.1   | 6.04  | 31.43  | 256.00 |           |
+| 2024-09-01 | 30   | 302.3   | 679.8  | 24.5   | 60.1   | 6.04  | 31.43  | 256.00 |           |
+| 2024-10-01 | 31   | 334.3   | 1644.1 | 24.5   | 60.1   | 6.04  | 31.43  | 256.00 |           |
+| 2024-11-01 | 30   | 359.5   | 2678.9 | 24.5   | 60.1   | 6.04  | 31.43  | 256.00 |           |
+| 2024-12-01 | 31   | 390.6   | 3282.7 | 24.5   | 60.1   | 6.04  | 31.43  | 256.00 |           |
+| 2025-01-01 | 31   | 423.7   | 3936.1 | 24.5   | 60.1   | 6.04  | 31.43  | 259.00 |           |
+| 2025-02-01 | 28   | 356.3   | 4924.2 | 24.5   | 60.1   | 6.04  | 31.43  | 259.00 |           |
+| 2025-03-01 | 31   | 334.0   | 3255.6 | 24.5   | 60.1   | 6.04  | 31.43  | 259.00 |           |
+| 2025-04-01 | 30   | 308.5   | 2036.6 | 27.03  | 53.8   | 6.99  | 32.67  | 259.00 |           |
+| 2025-05-01 | 31   | 257.3   | 1096.1 | 27.03  | 53.8   | 6.99  | 32.67  | 259.00 |           |
+| 2025-06-01 | 30   | 238.7   | 580.0  | 27.03  | 53.8   | 6.99  | 32.67  | 259.00 |           |
+| 2025-07-01 | 31   | 259.1   | 481.3  | 27.03  | 53.8   | 6.99  | 32.67  | 259.00 |           |
+| 2025-08-01 | 31   | 248.4   | 484.2  | 27.03  | 53.8   | 6.99  | 32.67  | 259.00 |           |
+| 2025-09-01 | 30   | 294.8   | 735.4  | 27.03  | 53.8   | 6.99  | 32.67  | 259.00 |           |
+| 2025-10-01 | 31   | 321.6   | 1543.8 | 27.03  | 53.8   | 6.99  | 32.67  | 259.00 |           |
+| 2025-11-01 | 30   | 354.3   | 2625.8 | 27.03  | 53.8   | 6.99  | 32.67  | 259.00 |           |
+| 2025-12-01 | 31   | 380.1   | 3508.9 | 27.03  | 53.8   | 6.99  | 32.67  | 259.00 |           |
+| 2026-01-01 | 31   | 410.9   | 3825.1 | 27.03  | 53.8   | 6.99  | 32.67  | 228.00 |           |
+| 2026-02-01 | 28   | 347.3   | 3414.4 | 27.03  | 53.8   | 6.99  | 32.67  | 228.00 |           |
+| 2026-03-01 | 31   | 337.4   | 2985.7 | 27.03  | 53.8   | 6.99  | 32.67  | 228.00 |           |
+| 2026-04-01 | 30   | 281.2   | 1893.9 | 27.03  | 53.8   | 6.99  | 32.67  | 228.00 |           |
+| 2026-05-01 | 31   | 253.5   | 1005.0 | 27.03  | 53.8   | 6.99  | 32.67  | 228.00 |           |
+| 2026-06-01 | 30   | 236.0   | 609.7  | 27.03  | 53.8   | 6.99  | 32.67  | 228.00 |           |
+| 2026-07-01 | 31   | 231.6   | 443.8  | 22.283 | 47.336 | 6.237 | 32.197 | 214.87 |           |
+| 2026-08-01 | 31   | 245.6   | 462.6  | 22.283 | 47.336 | 6.237 | 32.197 | 214.87 |           |
+| 2026-09-01 | 30   | 259.0   | 649.1  | 22.283 | 47.336 | 6.237 | 32.197 | 214.87 |           |
+| 2026-10-01 | 32   | 244.7   | 349.4  | 22.283 | 47.336 | 6.237 | 32.197 | 214.87 | 110362817 |
+| 2026-11-01 | 30   | 255.0   | 551.6  | 22.283 | 47.336 | 6.237 | 32.197 | 214.87 | 110362817 |
+| 2026-12-01 | 30   | 268.1   | 677.0  | 22.283 | 47.336 | 6.237 | 32.197 | 214.87 | 110362817 |
+
+=end sheet
+
+=note[History] Each month with its cost and the running balance. A negative balance is money owed. Months from a statement cost exactly what was billed.
+
+=sheet History
+
+ElecCost : Decimal[.2f]
+GasCost  : Decimal[.2f]
+Cost     : Decimal[.2f]
+Net      : Decimal[.2f]
+Balance  : Decimal[.2f]
+
+Month    := Months[Month; *]
+Year     := year(Month)
+M        := month(Month)
+Days     := Months[Days; *]
+Ref      := Months[BillRef; *]
+ElecKwh  := Months[ElecKwh; *]
+GasKwh   := Months[GasKwh; *]
+ElecP    := Months[ElecP; *]
+ElecSc   := Months[ElecSc; *]
+GasP     := Months[GasP; *]
+GasSc    := Months[GasSc; *]
+Paid     := Months[Paid; *]
+ElecRaw  := (ElecKwh * ElecP + Days * ElecSc) / 100 * (1 + Vat)
+GasRaw   := (GasKwh * GasP + Days * GasSc) / 100 * (1 + Vat)
+ElecCost := if is_null(Ref) then ElecRaw else Billed(Ref, 'Electricity') * ElecRaw / RawElec(Ref)
+GasCost  := if is_null(Ref) then GasRaw else Billed(Ref, 'Gas') * GasRaw / RawGas(Ref)
+Cost     := ElecCost + GasCost
+Net      := Paid - Cost
+Balance  := History.Net.cum_sum()
+Changed  := ElecP != ([ElecP; *-1] // 0) or ElecSc != ([ElecSc; *-1] // 0) or GasP != ([GasP; *-1] // 0) or GasSc != ([GasSc; *-1] // 0)
+
+=end sheet
+
+// The opening balance: what makes the first statement's opening balance come out.
+const Opening = Statements[LastBalance; 0] - History[Net; History.Month < Statements[Start; 0]].sum()
+
+=sheet Account
+
+Month   := History[Month; *]
+Cost    : Decimal[.2f]
+Cost    := History[Cost; *]
+Paid    := History[Paid; *]
+Balance : Decimal[.2f]
+Balance := Opening + History[Balance; *]
+
+=end sheet
+
+=note[Tariffs] Each row applies from its month until the next. Unit rates are pence per kWh, standing charges pence per day, annual effects pounds before VAT.
+
+=sheet Changes := History |> filter(Changed) |> select(Month, ElecP, ElecSc, GasP, GasSc)
+
+=sheet Tariffs
+
+Since      := Changes[Month; *]
+ElecP      := Changes[ElecP; *]
+ElecSc     := Changes[ElecSc; *]
+GasP       := Changes[GasP; *]
+GasSc      := Changes[GasSc; *]
+ElecYear   := round(ElecSc * 3.65, 2)
+GasYear    := round(GasSc * 3.65, 2)
+BothYear   := ElecYear + GasYear
+ChangeYear := BothYear - [BothYear; *-1]
+
+=end sheet
+
+=sheet Yearly := History |> group_by(Year) |> agg(Electricity_kWh := ElecKwh.sum(), Gas_kWh := GasKwh.sum(), Electricity := round(ElecCost.sum(), 2), Gas := round(GasCost.sum(), 2), Total := round(Cost.sum(), 2), PaidIn := Paid.sum())
+
+// ---- years ----
+
+=sheet ElecByYear
+
+| Name  | No    | Y2023 | Y2024 | Y2025 | Y2026 |
+| ----  | ----  | ----  | ----  | ----  | ----  |
+| Jan   | 1     | *     | *     | *     | *     |
+| Feb   | 2     | *     | *     | *     | *     |
+| Mar   | 3     | *     | *     | *     | *     |
+| Apr   | 4     | *     | *     | *     | *     |
+| May   | 5     | *     | *     | *     | *     |
+| Jun   | 6     | *     | *     | *     | *     |
+| Jul   | 7     | *     | *     | *     | *     |
+| Aug   | 8     | *     | *     | *     | *     |
+| Sep   | 9     | *     | *     | *     | *     |
+| Oct   | 10    | *     | *     | *     | *     |
+| Nov   | 11    | *     | *     | *     | *     |
+| Dec   | 12    | *     | *     | *     | *     |
+
+Y2023 := History[ElecKwh; History.Year == 2023 and History.M == No]
+Y2024 := History[ElecKwh; History.Year == 2024 and History.M == No]
+Y2025 := History[ElecKwh; History.Year == 2025 and History.M == No]
+Y2026 := History[ElecKwh; History.Year == 2026 and History.M == No]
+
+=end sheet
+
+=plot ElecYears
+
+type: line
+fit: polyline
+data: ElecByYear |> select(Name, Y2023, Y2024, Y2025, Y2026)
+title: Electricity used each month, year on year (kWh)
+width: 800
+height: 400
+origin: y
+
+=end plot
+
+=sheet GasByYear
+
+| Name  | No    | Y2023 | Y2024 | Y2025 | Y2026 |
+| ----  | ----  | ----  | ----  | ----  | ----  |
+| Jan   | 1     | *     | *     | *     | *     |
+| Feb   | 2     | *     | *     | *     | *     |
+| Mar   | 3     | *     | *     | *     | *     |
+| Apr   | 4     | *     | *     | *     | *     |
+| May   | 5     | *     | *     | *     | *     |
+| Jun   | 6     | *     | *     | *     | *     |
+| Jul   | 7     | *     | *     | *     | *     |
+| Aug   | 8     | *     | *     | *     | *     |
+| Sep   | 9     | *     | *     | *     | *     |
+| Oct   | 10    | *     | *     | *     | *     |
+| Nov   | 11    | *     | *     | *     | *     |
+| Dec   | 12    | *     | *     | *     | *     |
+
+Y2023 := History[GasKwh; History.Year == 2023 and History.M == No]
+Y2024 := History[GasKwh; History.Year == 2024 and History.M == No]
+Y2025 := History[GasKwh; History.Year == 2025 and History.M == No]
+Y2026 := History[GasKwh; History.Year == 2026 and History.M == No]
+
+=end sheet
+
+=plot GasYears
+
+type: line
+fit: polyline
+data: GasByYear |> select(Name, Y2023, Y2024, Y2025, Y2026)
+title: Gas used each month, year on year (kWh)
+width: 800
+height: 400
+origin: y
+
+=end plot
+
+// ---- end years ----
+
+=sheet Compare
+
+Month      := History[Month; *]
+M          := History[M; *]
+Year       := History[Year; *]
+ElecKwh    := History[ElecKwh; *]
+ElecUsual  := round(History[ElecKwh; History.M == M and History.Year != Year].median(), 0)
+ElecChange : Percent[.0f]
+ElecChange := Change(ElecKwh, ElecUsual)
+GasKwh     := History[GasKwh; *]
+GasUsual   := round(History[GasKwh; History.M == M and History.Year != Year].median(), 0)
+GasChange  : Percent[.0f]
+GasChange  := Change(GasKwh, GasUsual)
+
+=end sheet
+
+=note[Odd] Months more than 25% away from the median of the same month in the other years.
+
+=sheet Odd := Compare |> filter(abs(ElecChange) > Unusual or abs(GasChange) > Unusual) |> select(Month, ElecKwh, ElecUsual, ElecChange, GasKwh, GasUsual, GasChange)
+
+const BillMonths = History[M; History.Ref == LatestRef]
+const BillYear = History[Year; History.Ref == LatestRef].min()
+
+=sheet SameMonths := History |> filter(M in BillMonths and Year < BillYear) |> group_by(Year) |> agg(ElecKwh.sum(), GasKwh.sum(), Count := Month.len())
+
+const Whole = SameMonths |> filter(Count == BillMonths.len())
+const LastYear = SameMonths |> filter(Year == BillYear - 1)
+
+=note[Period] The latest statement against the same months in earlier years, and against what it says was used in those months last year.
+
+=sheet Period
+
+UsualKwh : Decimal[.0f]
+Against  : Percent[.0f]
+
+| Fuel        | Kwh | UsualKwh                    | Against | OurLastYear              | TheirLastYear |
+| ----------- | --- | --------------------------- | ------- | ------------------------ | ------------- |
+| Electricity | *   | = Whole.ElecKwh_sum.median() | *      | = LastYear.ElecKwh_sum.sum() | *         |
+| Gas         | *   | = Whole.GasKwh_sum.median()  | *      | = LastYear.GasKwh_sum.sum()  | *         |
+
+Kwh           := Bill[Kwh; *]
+Against       := Change(Kwh, UsualKwh)
+TheirLastYear := Bill[LastYearKwh; *]
+
+=end sheet
+
+=note[Payments] Is the monthly payment in line? In line means within 10% of a twelfth of the coming year's cost.
+
+const Last12 = History |> tail(12)
+const OurElec = (Last12.ElecKwh.sum() * Bill[PKwh; 0] + 365 * Bill[ScPDay; 0]) / 100 * (1 + Vat)
+const OurGas = (Last12.GasKwh.sum() * Bill[PKwh; 1] + 365 * Bill[ScPDay; 1]) / 100 * (1 + Vat)
+
+=sheet Payments
+
+YearCost   : Decimal[.2f]
+Needed     : Decimal[.2f]
+WithCredit : Decimal[.2f]
+Gap        : Percent[.0f]
+
+| BasedOn            | YearCost             | Needed | Gap | Verdict | WithCredit |
+| ------------------ | -------------------- | ------ | --- | ------- | ---------- |
+| Statement estimate | = Bill.EstCost.sum() | *      | *   | *       | *          |
+| Our last 12 months | = OurElec + OurGas   | *      | *   | *       | *          |
+
+Needed     := YearCost / 12
+Gap        := Change(Payment, Needed)
+Verdict    := if abs(Gap) <= 0.10 then 'in line' else if Gap > 0 then 'too high' else 'too low'
+WithCredit := (YearCost - NewBalance) / 12
+
+=end sheet
+
+=plot Costs
+
+type: stacked
+data: History |> tail(24) |> select(Month, ElecCost, GasCost)
+title: Monthly cost, last 24 months (£)
+width: 800
+height: 400
+
+=end plot
+
+=plot Balance
+
+type: area
+data: Account |> select(Month, Balance)
+title: Account balance (£, above zero is credit)
+width: 800
+height: 320
+
+=end plot
+
+=plot Standing
+
+type: step
+data: History |> select(Month, ElecSc, GasSc)
+title: Standing charges (pence per day)
+width: 800
+height: 320
+origin: y
+
+=end plot
+
+=note
+
+## Writing the sheets
+
+The last part of the script writes the data sheets and the yearly sheets.
+
+```python
+# ---- omx ----
+
+# column names and types of the two data sheets this script owns
+STATEMENT_TYPES = dict(
+    BillDate="Date", BillRef="Integer", File="String", Start="Date", End="Date",
+    LastBalance="Decimal", NewBalance="Decimal", Payment="Decimal", PaidTotal="Decimal",
+    SmallPrintElecVat="Decimal", Fuel="String", FromRead="Decimal", ToRead="Decimal",
+    Reading="String", UnitFactor="Decimal", VolumeFactor="Decimal", Calorific="Decimal",
+    Kwh="Decimal", PKwh="Decimal", ScPDay="Decimal", Days="Integer", Energy="Decimal",
+    Standing="Decimal", Subtotal="Decimal", VatPaid="Decimal", Total="Decimal",
+    LastYearKwh="Decimal", EstKwh="Integer", EstCost="Decimal")
+MONTH_TYPES = dict(
+    Month="Date", Days="Integer", ElecKwh="Decimal", GasKwh="Decimal", ElecP="Decimal",
+    ElecSc="Decimal", GasP="Decimal", GasSc="Decimal", Paid="Decimal", BillRef="Integer")
+
+
+def sheet_pattern(name):
+    return rf"(?ms)^=sheet {name}\n\n.*?^=end sheet$"
+
+
+def read_sheet(text, name):
+    """The rows of a data sheet, as dicts of text."""
+    block = re.search(sheet_pattern(name), text)
+    if not block:
+        sys.exit(f"{SHEET.name} has no {name} sheet")
+    table = [[c.strip() for c in line.strip("|").split("|")]
+             for line in block[0].splitlines() if line.startswith("|")]
+    return [dict(zip(table[0], row)) for row in table[2:]]
+
+
+def write_sheet(text, name, types, rows):
+    """The text with that data sheet's table replaced."""
+    cells = [list(types)] + [[str(row[column]) for column in types] for row in rows]
+    widths = [max(len(line[i]) for line in cells) for i in range(len(types))]
+    cells.insert(1, ["-" * w for w in widths])
+    table = "\n".join("| " + " | ".join(c.ljust(w) for c, w in zip(line, widths)) + " |" for line in cells)
+    declared = "\n".join(f"{column} : {kind}" for column, kind in types.items())
+    block = "\n\n".join([f"=sheet {name}", declared, table, "=end sheet"])
+    return re.sub(sheet_pattern(name), lambda m: block, text)
+
+
+def add(text, pdf_path):
+    """The text with one statement added to its data sheets."""
+    fuels = parse_statement(pdf_path)
+    ref = fuels[0]["BillRef"]
+
+    statements = [r for r in read_sheet(text, "Statements") if r["BillRef"] != ref]
+    statements += fuels
+    statements.sort(key=lambda r: (str(r["BillDate"]), r["Fuel"]))
+
+    history = [r for r in read_sheet(text, "Months") if r["BillRef"] != ref]
+    new = split_statement(fuels, history)
+    replaced = {r["Month"] for r in new}
+    history = [r for r in history if r["Month"] not in replaced] + new
+    history.sort(key=lambda r: r["Month"])
+
+    print(f"{Path(pdf_path).name}: bill {ref}, months {', '.join(sorted(m[:7] for m in replaced))}")
+    text = write_sheet(text, "Statements", STATEMENT_TYPES, statements)
+    return write_sheet(text, "Months", MONTH_TYPES, history)
+
+
+def year_sheets(history):
+    """A sheet and a plot for each fuel with a column for each of the last four years."""
+    years = sorted({r["Month"][:4] for r in history})[-4:]
+    head = ["Name", "No"] + [f"Y{y}" for y in years]
+    names = list(calendar.month_abbr)[1:]
+    table = [head, ["----"] * len(head)] + [[n, i] + ["*"] * len(years) for i, n in enumerate(names, 1)]
+    rows = "\n".join("| " + " | ".join(f"{c!s:<5}" for c in r) + " |" for r in table)
+    blocks = []
+    for fuel, title in (("Elec", "Electricity"), ("Gas", "Gas")):
+        formulas = "\n".join(f"Y{y} := History[{fuel}Kwh; History.Year == {y} and History.M == No]" for y in years)
+        picked = ", ".join(["Name"] + head[2:])
+        blocks += [f"=sheet {fuel}ByYear", rows, formulas, "=end sheet", f"=plot {fuel}Years",
+                   f"type: line\nfit: polyline\ndata: {fuel}ByYear |> select({picked})\n"
+                   f"title: {title} used each month, year on year (kWh)\nwidth: 800\nheight: 400\norigin: y",
+                   "=end plot"]
+    return "\n\n".join(blocks)
+
+
+def main(pdfs):
+    text = SHEET.read_text()
+    for pdf in pdfs:
+        text = add(text, pdf)
+    years = year_sheets(read_sheet(text, "Months"))
+    text = re.sub(r"(?ms)^(// ---- years ----\n\n).*?(\n\n// ---- end years ----)$",
+                  lambda m: m[1] + years + m[2], text)
+    SHEET.write_text(text)
+    print(f"updated {SHEET.name}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    main(sys.argv[1:])
+```
+
+=end note
+
+=report
+
+# Energy statement check
+
+Statement dated {{ Bill.BillDate[0] }}, for {{ Bill.Start[0] }} to {{ Bill.End[0] }}, read from {{ Bill.File[0] }} by the script in this file's notes. **The history before October 2026 is made up.**
+
+## In short
+
+- Electricity was {{ Bill.Kwh[0] }} kWh and £{{ Bill.Total[0] }}, gas {{ Bill.Kwh[1] }} kWh and £{{ Bill.Total[1] }}.
+- The account is £{{ NewBalance.fmt('.2f') }} in credit.
+- Usage is {{ Period.Against[0] }} for electricity and {{ Period.Against[1] }} for gas against the usual for these months. Both closing readings are **{{ Bill.Reading[0] }}**, so send real ones: a catch-up bill is possible.
+- The monthly payment of £{{ Payment }} is **{{ Payments.Verdict[0] }}** with the statement's estimate and **{{ Payments.Verdict[1] }}** against our last 12 months.
+- The statement contradicts itself on electricity VAT: its small print says {{ Bill.SmallPrintElecVat[0].Percent() }}, but it charges {{ (Bill.VatPaid[0] / Bill.Subtotal[0]).Percent().fmt('.0f') }}, which is £{{ Bill.VatPaid[0] }}. Its annual electricity estimate also leaves VAT out.
+
+## Does the statement add up?
+
+Each figure that can be worked out again, to within a penny.
+
+{{ Checks }}
+
+## Usage
+
+This statement against earlier years. "Their last year" is what the statement says was used in the same months a year ago, which does not match our history.
+
+{{ Period }}
+
+The statement covers three months, so the script estimates each month's share from the same months in earlier years.
+
+### Electricity, year on year
+
+{{ ElecYears }}
+
+{{ ElecByYear }}
+
+### Gas, year on year
+
+{{ GasYears }}
+
+{{ GasByYear }}
+
+### Surprisingly high or low months
+
+More than {{ Unusual.Percent() }} away from the same month in other years.
+
+{{ Odd }}
+
+## Amounts
+
+{{ Yearly }}
+
+The last 12 months, where a negative balance is money owed:
+
+{{ History |> tail(12) |> select(Month, ElecKwh, GasKwh, ElecCost, GasCost, Cost) }}
+
+{{ Account |> tail(12) }}
+
+{{ Costs }}
+
+{{ Balance }}
+
+## Standing charges and unit rates
+
+Unit rates are pence per kWh and standing charges pence per day. The last three columns are the standing charges for a year, in pounds before VAT, and the change from the tariff before.
+
+{{ Tariffs }}
+
+{{ Standing }}
+
+## Payment and projected use
+
+The statement expects {{ Bill.EstKwh[0] }} kWh of electricity and {{ Bill.EstKwh[1] }} kWh of gas in a year. Our last 12 months were {{ round(Last12.ElecKwh.sum(), 0) }} and {{ round(Last12.GasKwh.sum(), 0) }} kWh.
+
+{{ Payments }}
+
+`WithCredit` is the monthly payment that would use up the credit over a year.
+
+## Next statement
+
+```sh
+omasheet code energy.omx | .venv/bin/python - path/to/statement.pdf
+```
+
+=end report
