@@ -1,7 +1,7 @@
 ---
 title: "Video: Omasheet vs Jupyter: an AI workflow"
 date: 2026-12-29T09:00:00
-excerpt: "The same job done twice: Claude checks an energy statement with a Jupyter notebook, and then with Omasheet, where the sheets, plots, report and Python are all in one plain text file."
+excerpt: ""
 header:
   teaser: /assets/images/energy-statement-video.jpg
 categories:
@@ -18,23 +18,55 @@ tags:
 
 [![Omasheet vs Jupyter: an AI workflow](/assets/images/energy-statement-video.jpg)](https://youtu.be/Op_9pSAZg6c)
 
-There is a new video on the [YouTube channel](https://www.youtube.com/@librasteve). It is a screen recording of the same job done twice: Claude is asked to check an energy statement, first with a Jupyter notebook and then with Omasheet.
+## The Love Affair
 
-## The prompt
+I have fallen in love with AI. I used to love Jupyter, but now that affair is cooling. Which is odd, because I would have thought that a threesome with Claude and Jupyter would be lovely [Ed - ffs cut out the innuendos].
 
-Apart from naming the tool - **jupyter** or **omasheet** - the two prompts are the same. Here is the Omasheet one:
+So why did I think that AI+Jupyter would be awesone, and what went wrong?
 
-> lets pretend that this is a new statement from a set of monthly statements - use **omasheet** as a record of this process, so we want to read the pdf, extract the energy usage, add it to a table of history, check for any errors (ie highlight any inconsistencies or surprisingly high / low usage), on a monthly basis - record a table of historic usage by fuel type, record a table of amounts show changes in standing charges (and the annual effect) check that the monthly payment and annual projected use are in line and not too high / low and draw some pretty charts [make up 3 years of history and show year on year changes to fuel use by plotting a line for each year on a chart with x-axis jan-dec]
+Let's use the example of handling an energy statement, which goes something like:
 
-(The statement is an anonymised sample, and the history before October 2026 is made up.)
+1. Read the numbers from a PDF
+2. Append them to a persistent record
+3. Visualize trends 
+4. Highlight any issues
+
+Now OpenAI, Anthropic, Google and so on would have you think that the best way to do this is to upload the PDF to AI every month, and have AI be the persistent record keeper and create the plots as AI assets for view or download. I can see why they think that - let all your base belong to me.
+
+Not me. I think that the best partitioning of this workflow is:
+
+* Have your AI write a Python script to read the PDF
+* Keep the persistent record in your own files (as CSV, .xlsx or similar)
+* Use a plotting tool to visualize data and see trends
+* Use AI to check for any issues and to write a fancy report
+
+Why my way? It employs the best tool for each task; I can change AI vendor anytime; it saves a lot of tokens ($$$); and it avoids feeding tables of numbers to AI with the risk of numeric errors. And, with plots and graphs, I find it super useful / a necessity to be able to quickly iterate and polish the view.
+
+If you agree that this makes sense, read on. If not, well maybe you love AI even more than me.
+
+## The Doubts
+
+So, being a frequent user of Jupyter over the years, I have been running many jobs this way with Python as the scripting language and Jupyter notebooks to hold the code, sequence the steps, store intermediate data, make nice plots and provide an interactive proving ground before sending off a final report for less technical users as a PDF. And that has worked fine.
+
+Or has it?
+
+Well I had some nagging doubts that this was the most elegant and effective tool for the job. In developing Omasheet, I had at the back of my mind that maybe an AI oriented spreadsheet with plots and reports _could_ be better. Now it is time to out Jupter and Omasheet to the test.
+
+## The Prompt
+
+Turns out that this prompt works fine for both approaches - just swap the word **jupyter** > **omasheet***, check that the AI skill is loaded and repeat.
+
+> lets pretend that this is a new statement from a set of monthly statements - use **jupyter** as a record of this process, so we want to read the pdf, extract the energy usage, add it to a table of history, check for any errors (ie highlight any inconsistencies or surprisingly high / low usage), on a monthly basis - record a table of historic usage by fuel type, record a table of amounts show changes in standing charges (and the annual effect) check that the monthly payment and annual projected use are in line and not too high / low and draw some pretty charts [make up 3 years of history and show year on year changes to fuel use by plotting a line for each year on a chart with x-axis jan-dec]
+
+(The PDF statement is an anonymised sample, and the history before October 2026 is made up.)
 
 ## With Jupyter
 
-Claude built a notebook, `energy.ipynb`, which reads the PDF, checks the bill, adds it to a `history.csv` and charts the result. A second script, `make_history.py`, creates the made-up history.
+Claude built a notebook, `energy.ipynb`, which has code cells that run to read the PDF, check the bill, add it to a `history.csv` and plot the trends.
 
 ## With Omasheet
 
-Claude built `energy.omx`. The sheets, the plots, the report and the Python that reads the PDF are all in that one plain text file. The script is kept in the file's notes, so the file carries the means to update itself with the next statement:
+Claude built `energy.omx`. The sheets, the plots, the report and the Python that reads the PDF are all in a single plain-text file.
 
 ## The Result
 
@@ -43,34 +75,22 @@ Both approaches are one-shot and answer the questions in the prompt.
 Similarities:
 
 - combine an LLM and an app
-- you can interact and tune the result
-- format a user-friendly report with tables and plots
-- make a Python script to read the PDF
+- interact and tune the result
+- a user-friendly report with tables and plots
+- Python script to read the PDF
 - no tokens are used for numeric calculations
-- the risk of hallicinating math results is avoided
 - a consistent framework for repeated runs
 - a system of record for archival
 
 Omasheet's unique benefits:
 
 - just a simple app, no need to start a `jupyter notebook` server
-- a single file (jupyter makes multiple files which must be managed together)
-- the underlying Python code is normally hidden
-- no code is needed to make table and plot cells (avoids possible errors)
-- plots can be tweaked via an nice interface (jupyter needs more AI prompting)
+- a single file (Jupyter makes a `.csv` and an `.ipynb`)
+- the Python code is hidden (nicer for non-tech users)
+- tables and plots need no code (avoids possible errors)
+- plots can be tweaked in a GUI (no need to AI prompt every time)
 
-```text
-.
-├── edf-energy-statement-2027-01-01.pdf
-├── jupyter
-│   ├── energy.ipynb
-│   ├── history.csv
-│   └── make_history.py
-└── omasheet
-    └── energy.omx
-```
-
-Omasheet is designed for the AI-era, this shows how Notes and Records support repeatable and archivable workflows.
+So, if Jupyter is creaking a little for your workflow(s), then give Omasheet a try... its designed for the AI-era.
 
 ## Try it yourself
 
