@@ -14,6 +14,8 @@ tags:
   - update
 ---
 
+<p class="cta"><a class="btn primary" target="_blank" rel="noopener" href="https://youtu.be/Op_9pSAZg6c">▶ Watch the video on YouTube</a></p>
+
 [![Omasheet vs Jupyter: an AI workflow](/assets/images/energy-statement-video.jpg)](https://youtu.be/Op_9pSAZg6c)
 
 There is a new video on the [YouTube channel](https://www.youtube.com/@librasteve). It is a screen recording of the same job done twice: Claude is asked to check an energy statement, first with a Jupyter notebook and then with Omasheet.
