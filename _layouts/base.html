@@ -13,7 +13,8 @@
 <link rel="canonical" href="{{ page.url | absolute_url }}">
 <meta property="og:type" content="{% if page.layout == 'post' %}article{% else %}website{% endif %}">
 <meta property="og:site_name" content="Omasheet">
-<meta property="og:title" content="{{ title | escape }}">
+{%- assign og_title = title -%}{%- if page.layout == 'post' -%}{%- assign og_title = page.title -%}{%- endif %}
+<meta property="og:title" content="{{ og_title | escape }}">
 <meta property="og:description" content="{{ desc }}">
 <meta property="og:url" content="{{ page.url | absolute_url }}">
 <meta property="og:image" content="{{ img | absolute_url }}">
