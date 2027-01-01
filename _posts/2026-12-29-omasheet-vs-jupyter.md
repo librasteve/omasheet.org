@@ -1,7 +1,7 @@
 ---
-title: "Video: Omasheet vs Jupyter: an AI workflow"
+title: "Omasheet vs Jupyter: an AI workflow"
 date: 2026-12-29T09:00:00
-excerpt: ""
+excerpt: "I have fallen in love with AI. I used to love Jupyter, but now that affair is cooling. Which is odd..."
 header:
   teaser: /assets/images/energy-statement-video.jpg
 categories:
