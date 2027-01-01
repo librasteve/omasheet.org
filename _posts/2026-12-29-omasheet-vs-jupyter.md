@@ -46,7 +46,7 @@ If you agree that this makes sense, read on. If not, well maybe you love AI even
 
 ## The Doubts
 
-So, being a frequent user of Jupyter over the years, I have been running many jobs this way with Python as the scripting language and Jupyter notebooks to hold the code, sequence the steps, store intermediate data, make nice plots and provide an interactive proving ground before sending off a final report for less technical users as a PDF. And that has worked fine.
+I've been frequent user of Jupyter over the years, running many jobs this way with Python as the scripting language and Jupyter notebooks to hold the code, sequence the steps, store intermediate data, make nice plots and provide an interactive proving ground before sending off a final report for less technical users as a PDF. And that has worked fine.
 
 Or has it?
 
